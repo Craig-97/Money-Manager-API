@@ -15,15 +15,13 @@ interface DebtPayment {
 
 /*
  * Where a debt's interest counts from: as far as it's been counted, else the payment before the
- * next one or when the balance was set, whichever is later
+ * next one, which a balance typed in is after. Before its first payment, when the balance was set.
  */
 export const debtAccruedTo = (payment: DebtPayment) => {
   const { debt } = payment;
   if (debt?.accruedTo) return debt.accruedTo;
-  const set = debt?.balanceUpdatedAt ? ukDay(debt.balanceUpdatedAt) : null;
   const previous = payment.nextDueDate ? previousOccurrence(payment, payment.nextDueDate) : null;
-  if (set && previous) return set > previous ? set : previous;
-  return set ?? previous ?? ukDay();
+  return previous ?? (debt?.balanceUpdatedAt ? ukDay(debt.balanceUpdatedAt) : ukDay());
 };
 
 /* Counts a debt's interest up to the start of a day, at the balance and APR it has now */

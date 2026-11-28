@@ -211,7 +211,7 @@ export const checkPaymentAccounts = async (
 /*
  * Interest as it's kept: a monthly payment's next date from its day, the others' from the date
  * given, which has to be after today. Only savings earn it. A new one counts from today, from
- * what the bank says is pending if it's given.
+ * what the bank says is pending if it's given, or else from the last payment.
  */
 export const interestOf = (
   input: AccountInterestInput | null | undefined,
@@ -220,9 +220,10 @@ export const interestOf = (
   if (!input || !savings) return null;
   const { rate, frequency } = input;
   const today = ukDay();
+  // Without the bank's figure it counts from the last payment, as it would have been earning
   const fresh = {
     accrued: frequency ? (input.pending ?? 0) : 0,
-    accruedTo: frequency ? today : null
+    accruedTo: frequency && input.pending != null ? today : null
   };
   if (!frequency) return { rate, frequency: null, day: null, nextDate: null, ...fresh };
   if (frequency === InterestFrequency.MONTHLY) {

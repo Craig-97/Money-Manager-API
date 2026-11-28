@@ -23,7 +23,7 @@ export interface Debt {
   balanceUpdatedAt?: Date | null;
   // Interest built up since the last payment, unrounded, and the first day not yet counted in it.
   // It's added when the next payment is marked paid. No date yet means it counts from the last
-  // payment, or when the balance was set if that's later.
+  // payment, which a balance typed in is after, or when the balance was set before the first.
   accrued?: number;
   accruedTo?: Date | null;
   // When a fixed or offer rate ends, like a mortgage fix or a 0% card. Its reminder is the
