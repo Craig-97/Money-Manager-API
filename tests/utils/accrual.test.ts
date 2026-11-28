@@ -56,7 +56,7 @@ describe('interest worked out each day', () => {
     ).toEqual(day('2026-06-02'));
   });
 
-  it('counts a debt from its last payment, or a balance set since', () => {
+  it('counts a debt from its last payment, which a balance typed in is after', () => {
     const payment = {
       amount: 100,
       frequency: 'MONTHLY' as const,
@@ -72,6 +72,14 @@ describe('interest worked out each day', () => {
     expect(
       debtAccruedTo({
         ...payment,
+        debt: { balance: 1000, apr: 12, balanceUpdatedAt: day('2026-10-20') }
+      })
+    ).toEqual(day('2026-10-15'));
+    // Before its first payment there's none to count from, so from when the balance was set
+    expect(
+      debtAccruedTo({
+        ...payment,
+        firstPaymentDate: day('2026-11-15'),
         debt: { balance: 1000, apr: 12, balanceUpdatedAt: day('2026-10-20') }
       })
     ).toEqual(day('2026-10-20'));

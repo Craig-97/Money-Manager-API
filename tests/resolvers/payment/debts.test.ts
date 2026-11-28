@@ -418,12 +418,27 @@ describe('interest built up on a debt', () => {
   const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
   const update = (token: string, id: string, input: Variables) => gql(UPDATE, { id, input }, token);
 
-  it('starts again from a balance typed from a statement, which already includes it', async () => {
+  it('counts again from the last payment for a balance typed in, which a lender shows after it', async () => {
     const { token, budgetId } = await createUserWithBudget();
-    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    const payment = created(
+      await makePayment(token, budgetId, { debt: card, firstPaymentDate: '2026-01-15' })
+    );
+    // Next due on 15 Jan 2030, so the last was 15 Dec 2029
+    await mongoose
+      .model('RecurringPayment')
+      .updateOne({ _id: payment.id }, { $set: { nextDueDate: new Date('2030-01-15T00:00:00Z') } });
     await debtInterestFrom(payment.id, { day: '2026-01-01', accrued: 40 });
 
     await update(token, payment.id, { debt: { ...card, balance: 1150 } });
+
+    const debt = await debtOf(token);
+    expect(debt.accrued).toBe(0);
+    expect(isoOf(debt.accruedTo)).toBe('2029-12-15');
+  });
+
+  it('counts a new debt from when it’s added, before its first payment', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await makePayment(token, budgetId, { debt: card });
 
     const debt = await debtOf(token);
     expect(debt.accrued).toBe(0);

@@ -876,7 +876,6 @@ describe('savings interest', () => {
       balance: 100000,
       interest: { rate: 3.65, frequency: 'MONTHLY', day: 3 }
     });
-    expect(iso((await isaOf(token)).interest.accruedTo)).toBe(today());
     await countedFrom(isa.id, 10);
 
     await gql(UPDATE, { id: isa.id, input: { balance: 50000 } }, token);
@@ -902,6 +901,19 @@ describe('savings interest', () => {
     const after = await isaOf(token);
     expect(after.interest.rate).toBe(5);
     expect(after.interest.accrued).toBeCloseTo(dailyAt(8650, 4.5) * 5, 6);
+  });
+
+  it('counts a new schedule from its last payment, as it would have been earning', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await addSavings(token, budgetId, { interest: { rate: 4.5, frequency: 'MONTHLY', day: 3 } });
+
+    const isa = await isaOf(token);
+    // The 3rd before today, the month before the next payment
+    const since = new Date(Number(isa.interest.accruedTo));
+    expect(since.getUTCDate()).toBe(3);
+    expect(iso(isa.interest.accruedTo) <= today()).toBe(true);
+    expect(iso(isa.interest.accruedTo) > fromToday(-32)).toBe(true);
+    expect(isa.interest.accrued).toBe(0);
   });
 
   it('starts a new account from the pending interest its bank shows', async () => {
