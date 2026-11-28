@@ -7,7 +7,6 @@ import {
   errorCode,
   createUserWithBudget
 } from '../../helpers';
-import { migrateAccountHistory } from '../../../scripts/migrations/accountHistory';
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -157,22 +156,6 @@ describe('account history', () => {
       { kind: 'PAYMENT', change: -20, balanceAfter: 980, name: 'Netflix' },
       { kind: 'OPENING', change: 1000, balanceAfter: 1000, name: null }
     ]);
-  });
-
-  it('leaves out payment records from before its history started', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    const netflix = await addPayment(token, budgetId);
-    await pay(token, budgetId, [netflix]);
-    // As if the account came from before account history, then the migration started it today
-    await mongoose.model('AccountRecord').deleteMany({});
-    await new Promise(resolve => setTimeout(resolve, 5));
-    expect(await migrateAccountHistory({ apply: true })).toEqual({ found: 1, changed: 1 });
-
-    expect(summary((await accounts(token))['Current account'].history)).toEqual([
-      { kind: 'OPENING', change: 980, balanceAfter: 980, name: null }
-    ]);
-    // Running it again finds nothing to do
-    expect(await migrateAccountHistory({ apply: true })).toEqual({ found: 0, changed: 0 });
   });
 
   it('lists interest the app added on its own date', async () => {

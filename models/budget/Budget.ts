@@ -2,8 +2,7 @@ import mongoose, { Schema, Types, type HydratedDocument } from 'mongoose';
 import { NonWorkingDay } from '../../constants/payment/nonWorkingDay';
 import { enumValues } from '../../utils/helpers/enumHelpers';
 
-// The bank balance lives on the budget's accounts. Budgets saved before them carry a bankBalance
-// until npm run migrate:accounts moves it to the account pay lands in.
+// The bank balance lives on the budget's accounts.
 export interface Budget {
   monthlyIncome?: number;
   user?: Types.ObjectId;

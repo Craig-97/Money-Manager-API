@@ -17,7 +17,7 @@ The front end's dev server sends `/graphql` here through its proxy, and its `npm
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `MONGODB_CONNECTION_STRING` | In production | The live database. Used when `NODE_ENV` is `production`, and by `--live` scripts |
+| `MONGODB_CONNECTION_STRING` | In production | The live database. Used when `NODE_ENV` is `production`, and read by `db:copy` |
 | `MONGODB_DEV_CONNECTION_STRING` | Everywhere else | The dev database, used whenever `NODE_ENV` isn't `production`, so local runs never touch live data. There's no fall back: the API won't start without it |
 | `NODE_ENV` | In production | Set to `production` on the live server: it picks the live database and secure cookies |
 | `JWT_KEY` | Yes | Secret used to sign login tokens |
@@ -82,19 +82,6 @@ Login and password reset operations are limited per client IP (and per email whe
 
 Counts are kept in memory, so they reset when the server restarts and aren't shared between several server instances. Add a shared store (such as Redis) if the API ever runs as more than one instance.
 
-## Migrations
+## Copying live data to dev
 
-One-off scripts for data saved by older versions, in `scripts/`. They connect to the dev database unless given `--live`, say which one before they start, and only report what they would change unless given `--apply`. Try each on the dev copy first, then run them on live with `--live --apply` after this version is deployed.
-
-`npm run db:copy [-- --apply] [--overwrite]` copies every collection in the live database, with its indexes, into the dev one, so the migrations can be tried on real data. It only reads from live. It won't write into a dev database that already has data unless given `--overwrite`, and it refuses if both connection strings lead to the same database.
-
-- `npm run migrate:budget [-- --apply]` **runs first**: the others use its names. What holds a user's payday, income, payments and notes used to be called an account and is a budget now, so this renames the `accounts` collection to `budgets` and the `account` field on every linked record (users, notes, payments, payment records, payday, reminder states and bills) to `budget`. It drops the indexes on the old field and builds the new ones. Until it runs, nobody's budget is found. Safe to run again.
-- `npm run migrate:accounts [-- --apply]` runs second. Budgets used to hold the bank balance; it lives on their accounts now, so this gives each budget without one a current account holding that balance, and takes the balance off the budget. Until it runs, those budgets' bank balance reads £0, and paying and payday fail with `CURRENT_ACCOUNT_MISSING`. Safe to run again.
-- `npm run migrate:payment-accounts [-- --apply]` runs after `migrate:accounts`. Once a budget has more than one account to spend from, every recurring expense says which it goes out of. This records the ones that don't on the account pay lands in, which is where they've been going out of. Budgets with one account to spend from are left alone. Safe to run again.
-- `npm run migrate:bills [-- --apply]` turns v1 bills into recurring payments: monthly expenses in `OTHER`, first due on the budget's next payday, unpaid. Only budgets with bills and no recurring payments are touched, so it can be run again safely. The `bills` collection is left in place to check and then drop by hand.
-- `npm run migrate:payment-records [-- --apply]` moves each recurring payment's `handled` list (what was paid or skipped this cycle) into open payment records, then removes the list. Run it straight after deploying, as the API now reads paid and skipped dates from records; until then, payments show nothing paid this cycle. Safe to run again.
-- `npm run migrate:renewal-reminders [-- --apply]` replaces each recurring payment's `renewalReminderDays` with the `dueReminder` and `renewalReminder` timings: 7, 14 or 30 days are kept, 0 on a payment with a renewal date stays off, and anything else follows the budget's usual timing. Run it straight after deploying; until then, renewals turned off by hand would remind again. Safe to run again.
-- `npm run migrate:payment-categories [-- --apply]` moves payments to the one category list one-off and recurring payments now share, along with the copies their payment records keep, so history adds up under the new categories. Food is split by name into Eating out or Groceries, and income lands in an income category. Only categories not in the new list are changed, so it's safe to run again.
-- `npm run migrate:account-interest [-- --apply]` runs after `migrate:accounts`. Savings accounts kept a rate that was only shown, as `interestRate`; it's part of `interest` now, which can also say when it's paid. The rate carries over with no schedule, so it's still only shown until the user says when it's paid. Safe to run again.
-- `npm run migrate:account-history [-- --apply]` runs after `migrate:accounts`. It gives each account with no history an opening record at today's balance, so its history starts from today; earlier payment records don't count towards it, as the balances typed in back then weren't kept. Safe to run again.
-- `npm run migrate:budget-ids [-- --apply]` removes the `bills`, `notes`, `oneOffPayments`, `recurringPayments` and `payday` ids budgets used to store. Records are found through their own `budget` field now, so these are ignored until removed.
+`npm run db:copy [-- --apply] [--overwrite]` copies every collection in the live database, with its indexes, into the dev one, so changes can be tried on real data. It only reads from live, and only reports what it would copy unless given `--apply`. It won't write into a dev database that already has data unless given `--overwrite`, and it refuses if both connection strings lead to the same database.

@@ -4,8 +4,8 @@ import mongoose, { type Connection } from 'mongoose';
 import { connectionString } from '../db/connectionString';
 
 /*
- * Copies every collection in the live database into the dev one, with its indexes, so changes and
- * migrations can be tried on real data first. The live database is only ever read.
+ * Copies every collection in the live database into the dev one, with its indexes, so changes can
+ * be tried on real data first. The live database is only ever read.
  *
  * It only reports what it would copy unless given --apply. It won't write into a dev database that
  * already has data unless also given --overwrite, which replaces the dev collections with the live
