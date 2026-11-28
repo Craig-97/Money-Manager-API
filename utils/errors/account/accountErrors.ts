@@ -5,7 +5,7 @@ export const ACCOUNT_NOT_FOUND = (id: unknown) =>
     extensions: { code: 'ACCOUNT_NOT_FOUND' }
   });
 
-// A budget saved before accounts existed, until npm run migrate:accounts gives it one
+// Every budget is made with an account pay lands in, so this only guards against bad data
 export const PAID_INTO_ACCOUNT_MISSING = () =>
   new GraphQLError('This budget has no account for pay to land in yet', {
     extensions: { code: 'PAID_INTO_ACCOUNT_MISSING' }

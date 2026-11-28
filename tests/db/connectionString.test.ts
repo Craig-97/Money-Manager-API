@@ -26,7 +26,7 @@ describe('connectionString', () => {
     expect(connectionString()).toMatchObject({ uri: 'mongodb://live/money_manager', live: true });
   });
 
-  it('uses the live one when asked, as a migration does with --live', () => {
+  it('uses the live one when asked, as db:copy does', () => {
     process.env.NODE_ENV = 'development';
     expect(connectionString({ live: true })).toMatchObject({ uri: 'mongodb://live/money_manager' });
   });

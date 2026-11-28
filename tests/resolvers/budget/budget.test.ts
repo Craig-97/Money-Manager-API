@@ -230,30 +230,6 @@ describe('budget queries', () => {
     expect(body.data.budget.id).toBe(budgetId);
   });
 
-  it('ignores the id lists budgets used to store', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    await gql(NOTE, { input: { budgetId, body: 'Remember' } }, token);
-    // Budgets saved before the switch to virtuals still carry these until they're cleaned up
-    const stale = new mongoose.Types.ObjectId();
-    await mongoose.connection.collection('budgets').updateOne(
-      { _id: new mongoose.Types.ObjectId(budgetId) },
-      {
-        $set: {
-          bills: [stale],
-          notes: [stale],
-          oneOffPayments: [stale],
-          recurringPayments: [stale],
-          payday: stale
-        }
-      }
-    );
-    const body = await gql(FIND, { id: budgetId }, token);
-    expect(body.errors).toBeUndefined();
-    expect(body.data.budget.notes).toEqual([{ body: 'Remember' }]);
-    expect(body.data.budget.oneOffPayments).toEqual([]);
-    expect(body.data.budget.payday).toBeNull();
-  });
-
   it('returns BUDGET_NOT_LINKED for a user without a budget', async () => {
     const { token } = await createUserWithBudget({ withBudget: false });
     const body = await gql(FIND, {}, token);

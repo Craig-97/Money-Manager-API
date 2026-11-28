@@ -7,7 +7,6 @@ import {
   errorCode,
   createUserWithBudget
 } from '../../helpers';
-import { balancesToAccounts } from '../../../scripts/migrations/balancesToAccounts';
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -363,60 +362,6 @@ describe('paying into savings', () => {
       'Cash ISA': { balance: 8900 },
       'Easy access': { balance: 4250 }
     });
-  });
-});
-
-describe('balancesToAccounts', () => {
-  const db = () => mongoose.connection.db as NonNullable<typeof mongoose.connection.db>;
-
-  it('gives a budget saved before accounts a spending account that pay lands in, holding its balance', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    // As older versions stored it: the balance on the budget, and no accounts
-    await db().collection('accounts').deleteMany({});
-    await db()
-      .collection('budgets')
-      .updateOne({}, { $set: { bankBalance: 1234.5 } });
-
-    expect(await balancesToAccounts({ apply: false })).toEqual({
-      budgets: 1,
-      created: 1,
-      cleared: 1,
-      converted: 0
-    });
-    expect(await db().collection('accounts').countDocuments()).toBe(0);
-
-    await balancesToAccounts({ apply: true });
-    const body = await gql(QUERY, undefined, token);
-    expect(body.data.budget).toMatchObject({
-      bankBalance: 1234.5,
-      accounts: [{ kind: 'SPENDING', paidInto: true, balance: 1234.5, counts: true }]
-    });
-    const stored = await db()
-      .collection('budgets')
-      .findOne({ _id: new mongoose.Types.ObjectId(budgetId) });
-    expect(stored).not.toHaveProperty('bankBalance');
-
-    // Run again, there's nothing left to do
-    expect(await balancesToAccounts({ apply: true })).toEqual({
-      budgets: 1,
-      created: 0,
-      cleared: 0,
-      converted: 0
-    });
-  });
-
-  it('makes a current account from before spending accounts the one pay lands in', async () => {
-    const { token } = await createUserWithBudget();
-    // As the first version of accounts stored it
-    await db()
-      .collection('accounts')
-      .updateMany({}, { $set: { kind: 'CURRENT' }, $unset: { paidInto: '' } });
-
-    expect(await balancesToAccounts({ apply: true })).toMatchObject({ created: 0, converted: 1 });
-    const body = await gql(QUERY, undefined, token);
-    expect(body.data.budget.accounts).toEqual([
-      expect.objectContaining({ kind: 'SPENDING', paidInto: true, balance: 1000 })
-    ]);
   });
 });
 

@@ -3,9 +3,9 @@ import { PayFrequency, PaydayType } from '../../constants/payday';
 import { DAY_MS, addDays, dayInMonth, fromIsoDay, toIsoDay } from '../dates/recurrence';
 
 /*
- * When a budget's paydays fall, ported from the front end's src/lib/payday so a migration and
- * the calendar feed line up with the pay cycle the app shows. Dates here are UTC midnights,
- * whatever the server's time zone, and come out as 'YYYY-MM-DD'.
+ * When a budget's paydays fall, ported from the front end's src/lib/payday so the calendar feed
+ * lines up with the pay cycle the app shows. Dates here are UTC midnights, whatever the server's
+ * time zone, and come out as 'YYYY-MM-DD'.
  */
 
 type PaydayRule = Pick<Payday, 'frequency' | 'type' | 'dayOfMonth' | 'weekday' | 'firstPayDate'> & {
@@ -101,14 +101,6 @@ const paydaysAround = (rule: PaydayRule, holidays: BankHolidays, from: Date, to:
       : monthlyPaydays(rule, holidays, from, to);
   const moves = new Map((rule.overrides ?? []).map(item => [item.for, item.date]));
   return [...new Set(usual.map(date => moves.get(toIsoDay(date)) ?? toIsoDay(date)))].sort();
-};
-
-// The first payday after `today`, with any payday the user moved taken into budget
-export const nextPayday = (rule: PaydayRule, holidays: BankHolidays, today: Date) => {
-  const span = (MONTHS_BETWEEN[rule.frequency] ?? 1) * 31;
-  const to = addDays(today, span);
-  const paydays = paydaysAround(rule, holidays, today, to);
-  return paydays.find(date => date > toIsoDay(today)) ?? toIsoDay(to);
 };
 
 // Every payday from `from` up to and including `to`, as 'YYYY-MM-DD'
