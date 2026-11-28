@@ -858,17 +858,15 @@ describe('savings interest', () => {
     byName((await gql(BUILT_UP, undefined, token)).data.budget.accounts)['Cash ISA'];
   // As if interest had been counted up to some days ago
   const countedFrom = (id: string, days: number) =>
-    mongoose
-      .model('Account')
-      .updateOne(
-        { _id: id },
-        {
-          $set: {
-            'interest.accrued': 0,
-            'interest.accruedTo': new Date(`${fromToday(-days)}T00:00:00Z`)
-          }
+    mongoose.model('Account').updateOne(
+      { _id: id },
+      {
+        $set: {
+          'interest.accrued': 0,
+          'interest.accruedTo': new Date(`${fromToday(-days)}T00:00:00Z`)
         }
-      );
+      }
+    );
   const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 
   it('counts what’s built up at the old balance before a new one, and carries it on', async () => {
@@ -904,6 +902,53 @@ describe('savings interest', () => {
     const after = await isaOf(token);
     expect(after.interest.rate).toBe(5);
     expect(after.interest.accrued).toBeCloseTo(dailyAt(8650, 4.5) * 5, 6);
+  });
+
+  it('starts a new account from the pending interest its bank shows', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await addSavings(token, budgetId, {
+      balance: 20000,
+      interest: { rate: 3.85, frequency: 'MONTHLY', day: 3, pending: 53.45 }
+    });
+
+    const isa = await isaOf(token);
+    expect(isa.interest.accrued).toBe(53.45);
+    expect(iso(isa.interest.accruedTo)).toBe(today());
+  });
+
+  it('puts the bank’s pending interest in place of what’s built up', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const isa = await addSavings(token, budgetId, {
+      interest: { rate: 4.5, frequency: 'MONTHLY', day: 3 }
+    });
+    await countedFrom(isa.id, 5);
+
+    await gql(
+      UPDATE,
+      { id: isa.id, input: { interest: { rate: 4.5, frequency: 'MONTHLY', day: 3, pending: 12 } } },
+      token
+    );
+
+    const after = await isaOf(token);
+    expect(after.interest.accrued).toBe(12);
+    expect(iso(after.interest.accruedTo)).toBe(today());
+  });
+
+  it('won’t take negative pending interest', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const result = await gql(
+      CREATE,
+      {
+        input: {
+          budgetId,
+          name: 'ISA',
+          balance: 1,
+          interest: { rate: 4, frequency: 'MONTHLY', day: 3, pending: -1 }
+        }
+      },
+      token
+    );
+    expect(result.errors?.[0].message).toMatch("can't be negative");
   });
 
   it('works out a monthly payment’s next date from its day', async () => {
@@ -980,18 +1025,16 @@ describe('savings interest', () => {
       date.setUTCMonth(date.getUTCMonth() - months);
       return date;
     };
-    await mongoose
-      .model('Account')
-      .updateOne(
-        { _id: isa.id },
-        {
-          $set: {
-            'interest.nextDate': monthsBack(3),
-            'interest.accrued': 0,
-            'interest.accruedTo': monthsBack(4)
-          }
+    await mongoose.model('Account').updateOne(
+      { _id: isa.id },
+      {
+        $set: {
+          'interest.nextDate': monthsBack(3),
+          'interest.accrued': 0,
+          'interest.accruedTo': monthsBack(4)
         }
-      );
+      }
+    );
 
     const after = await catchUp(token, budgetId);
 
