@@ -34,12 +34,15 @@ export const accountTypeDefs = `
   }
 
   # MONTHLY needs day (1 to 31); the others need nextDate, after today. A monthly payment's
-  # nextDate is worked out from its day.
+  # nextDate is worked out from its day. pending is what the bank says is built up and not paid
+  # yet: interest carries on from it, from today. Without it a new schedule starts from nothing
+  # and a changed one keeps what's built up.
   input AccountInterestInput {
     rate: Float!
     frequency: InterestFrequency
     day: Int
     nextDate: String
+    pending: Float
   }
 
   # A bank account in a budget: one to spend from, or savings. Balances are typed in, never linked

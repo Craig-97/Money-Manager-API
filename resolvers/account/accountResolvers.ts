@@ -210,7 +210,8 @@ export const checkPaymentAccounts = async (
 
 /*
  * Interest as it's kept: a monthly payment's next date from its day, the others' from the date
- * given, which has to be after today. Only savings earn it. A new one counts from today.
+ * given, which has to be after today. Only savings earn it. A new one counts from today, from
+ * what the bank says is pending if it's given.
  */
 export const interestOf = (
   input: AccountInterestInput | null | undefined,
@@ -219,7 +220,10 @@ export const interestOf = (
   if (!input || !savings) return null;
   const { rate, frequency } = input;
   const today = ukDay();
-  const fresh = { accrued: 0, accruedTo: frequency ? today : null };
+  const fresh = {
+    accrued: frequency ? (input.pending ?? 0) : 0,
+    accruedTo: frequency ? today : null
+  };
   if (!frequency) return { rate, frequency: null, day: null, nextDate: null, ...fresh };
   if (frequency === InterestFrequency.MONTHLY) {
     const day = input.day!;
@@ -349,8 +353,10 @@ const updateAccount = async (
     // Only savings earn interest, so an account that becomes one to spend from stops
     if (interest !== undefined) {
       const next = interestOf(interest, { savings: !spending });
-      // A new rate, day or frequency carries on from what's built up, which is still to be paid
-      account.interest = next?.frequency && builtUp ? { ...next, ...builtUp } : next;
+      // A new rate, day or frequency carries on from what's built up, which is still to be paid,
+      // unless the bank's pending figure is given in its place
+      const carryOn = next?.frequency && builtUp && interest?.pending == null;
+      account.interest = carryOn ? { ...next, ...builtUp } : next;
     } else if (becameSpending) account.interest = null;
     if (purpose !== undefined) account.purpose = purpose;
     if (iconUrl !== undefined) account.iconUrl = iconUrl;

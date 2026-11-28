@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AccountKind } from '../../../constants/account/accountKind';
 import { InterestFrequency } from '../../../constants/account/interestFrequency';
-import { iconUrl, isoDate, money } from '../common';
+import { amount, iconUrl, isoDate, money } from '../common';
 
 // Loose, so fields without rules here (the budget, the account ids) come through parsing untouched
 
@@ -30,7 +30,8 @@ export const interest = z
       .min(1, 'Choose a day from 1 to 31')
       .max(31, 'Choose a day from 1 to 31')
       .nullish(),
-    nextDate: isoDate.nullish()
+    nextDate: isoDate.nullish(),
+    pending: amount.nullish()
   })
   .superRefine((value, ctx) => {
     if (value.frequency === InterestFrequency.MONTHLY && !value.day) {
