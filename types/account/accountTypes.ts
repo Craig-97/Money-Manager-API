@@ -6,6 +6,8 @@ export interface AccountInterestInput {
   frequency?: InterestFrequency | null;
   day?: number | null;
   nextDate?: string | null;
+  // What the bank says is built up and not paid yet; none keeps the app's own figure
+  pending?: number | null;
 }
 
 export interface AccountBalanceInput {
