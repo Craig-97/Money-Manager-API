@@ -81,7 +81,10 @@ export const userTypeDefs = `
     only the latest link works.
     """
     requestPasswordReset(email: String!): SuccessResponse!
-    """Sets a new password with the token from the reset link, and signs in"""
+    """
+    Sets a new password with the token from the reset link, and signs in here; every other device is
+    signed out
+    """
     resetPassword(token: String!, password: String!): AuthData!
     """Change the signed-in user's name and email"""
     updateCurrentUser(input: UserDetailsInput!): UserResponse!

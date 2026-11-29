@@ -48,6 +48,7 @@ export const paydayTypeDefs = `
     its month
     """
     firstPayDate: String
+    """Whose bank holidays a payday moves back off, along with weekends"""
     bankHolidayRegion: BankHolidayRegion
   }
 
