@@ -223,6 +223,17 @@ describe('budget queries', () => {
     expect(budget.payday).toBeNull();
   });
 
+  it('gives empty lists for a budget with no payments or notes', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const body = await gql(FIND, { id: budgetId }, token);
+    expect(body.errors).toBeUndefined();
+    expect(body.data.budget).toMatchObject({
+      oneOffPayments: [],
+      recurringPayments: [],
+      notes: []
+    });
+  });
+
   it("finds the user's default budget when no id is given", async () => {
     const { token, budgetId } = await createUserWithBudget();
     const body = await gql(FIND, {}, token);

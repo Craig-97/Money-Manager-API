@@ -8,14 +8,16 @@ export const oneOffPaymentTypeDefs = `
     dueDate: String!
     type: PaymentType!
     category: PaymentCategory!
-    # When it was marked paid. A paid one-off stays until the next payday, so it can be undone with
-    # markPaymentsUnpaid; payday clears it away.
+    """
+    When it was marked paid. A paid one-off stays until the next payday, so it can be undone with
+    markPaymentsUnpaid; payday clears it away.
+    """
     paidAt: String
-    # When the reminder before it's due goes off
+    """When the reminder before it's due goes off"""
     dueReminder: ReminderTiming!
-    # The account it goes out of, or comes into. Null: the one pay lands in.
+    """The account it goes out of, or comes into. Null: the one pay lands in."""
     account: ID
-    # A logo shown in place of its letter: a link to an image. Null: the letter.
+    """A logo shown in place of its letter: a link to an image. Null: the letter."""
     iconUrl: String
   }
 
@@ -27,13 +29,13 @@ export const oneOffPaymentTypeDefs = `
     type: PaymentType!
     category: PaymentCategory!
     dueReminder: ReminderTimingInput
-    # An account in the same budget: a spending one for an expense. Null: the one pay lands in.
+    """An account in the same budget: a spending one for an expense. Null: the one pay lands in."""
     account: ID
-    # https:// only; blank or null shows the letter again
+    """https:// only; blank or null shows the letter again"""
     iconUrl: String
   }
 
-  # A one-off payment created alongside its budget, so it has no budgetId yet
+  """A one-off payment created alongside its budget, so it has no budgetId yet"""
   input OneOffPaymentInput {
     name: String!
     amount: Float!
@@ -41,7 +43,7 @@ export const oneOffPaymentTypeDefs = `
     type: PaymentType!
     category: PaymentCategory!
     dueReminder: ReminderTimingInput
-    # An account in the same budget: a spending one for an expense. Null: the one pay lands in.
+    """An account in the same budget: a spending one for an expense. Null: the one pay lands in."""
     account: ID
   }
 
@@ -52,9 +54,9 @@ export const oneOffPaymentTypeDefs = `
     type: PaymentType
     category: PaymentCategory
     dueReminder: ReminderTimingInput
-    # An account in the same budget: a spending one for an expense. Null: the one pay lands in.
+    """An account in the same budget: a spending one for an expense. Null: the one pay lands in."""
     account: ID
-    # https:// only; blank or null shows the letter again
+    """https:// only; blank or null shows the letter again"""
     iconUrl: String
   }
 

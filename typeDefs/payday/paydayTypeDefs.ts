@@ -7,8 +7,11 @@ export const paydayTypeDefs = `
   ${gqlEnum('Weekday', Weekday)}
   ${gqlEnum('BankHolidayRegion', BankHolidayRegion)}
 
+  """One payday moved to another day, for that date only"""
   type PaydayOverride {
+    """The payday as the schedule gives it, YYYY-MM-DD"""
     for: String!
+    """When pay lands instead, YYYY-MM-DD"""
     date: String!
   }
 
@@ -17,20 +20,35 @@ export const paydayTypeDefs = `
     budget: ID!
     frequency: PayFrequency!
     type: PaydayType!
+    """For SET_DAY: the day of the month, 1 to 31"""
     dayOfMonth: Int
+    """For LAST_WEEKDAY and SET_WEEKDAY"""
     weekday: Weekday
+    """
+    A payday, YYYY-MM-DD, that pay every few weeks counts from; quarterly and longer count from
+    its month
+    """
     firstPayDate: String
+    """Whose bank holidays a payday moves back off, along with weekends"""
     bankHolidayRegion: BankHolidayRegion
+    """Paydays moved for one date only, soonest first"""
     overrides: [PaydayOverride!]!
   }
 
-  # How someone is paid. Set up with the budget, and replaced whole when it changes.
+  """How someone is paid. Set up with the budget, and replaced whole when it changes."""
   input PaydayInput {
     frequency: PayFrequency!
     type: PaydayType!
+    """For SET_DAY: the day of the month, 1 to 31"""
     dayOfMonth: Int
+    """For LAST_WEEKDAY and SET_WEEKDAY"""
     weekday: Weekday
+    """
+    A payday, YYYY-MM-DD, that pay every few weeks counts from; quarterly and longer count from
+    its month
+    """
     firstPayDate: String
+    """Whose bank holidays a payday moves back off, along with weekends"""
     bankHolidayRegion: BankHolidayRegion
   }
 
@@ -41,6 +59,13 @@ export const paydayTypeDefs = `
 
   type Mutation {
     updatePayday(id: ID!, input: PaydayInput!): PaydayResponse!
-    setPaydayOverride(id: ID!, for: String!, date: String): PaydayResponse!
+    """Moves one payday to another day, or puts it back"""
+    setPaydayOverride(
+      id: ID!
+      """The payday as the schedule gives it, YYYY-MM-DD"""
+      for: String!
+      """When pay lands instead, YYYY-MM-DD; null or the usual day puts it back"""
+      date: String
+    ): PaydayResponse!
   }
 `;

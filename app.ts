@@ -46,6 +46,7 @@ export const createApp = async () => {
   app.use(isAuth);
 
   const httpServer = http.createServer(app);
+  // Introspection follows Apollo's default: off when NODE_ENV is production
   const server = new ApolloServer({
     schema,
     formatError,
