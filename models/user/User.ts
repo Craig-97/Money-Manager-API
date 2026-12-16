@@ -11,7 +11,9 @@ export interface User {
   passwordResetTokenHash?: string;
   passwordResetExpires?: Date;
   // One per signed-in device; only a hash of the token held in that device's cookie is stored
-  refreshTokens?: { hash: string; expires: Date }[];
+  // A used token stays (with usedAt set) so a retry within a few seconds is let through and later reuse
+  // is spotted. family is shared by every token handed out on one device since it signed in.
+  refreshTokens?: { hash: string; expires: Date; family?: string; usedAt?: Date }[];
   // Access tokens carry the version they were issued under. Raising it cancels every token already
   // issued, which is how signing out everywhere takes effect straight away.
   tokenVersion?: number;
@@ -44,7 +46,9 @@ const UserSchema = new Schema<User>({
       {
         _id: false,
         hash: { type: String, required: true },
-        expires: { type: Date, required: true }
+        expires: { type: Date, required: true },
+        family: String,
+        usedAt: Date
       }
     ],
     default: []

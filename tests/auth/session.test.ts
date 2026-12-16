@@ -70,12 +70,105 @@ describe('refreshSession', () => {
     expect(me.errors).toBeUndefined();
   });
 
-  it('works once, so a copied cookie is useless after the real one is used', async () => {
+  it('lets two simultaneous refreshes both succeed without clearing the cookie', async () => {
+    const { email, cookie } = await signIn();
+    const [a, b] = await Promise.all([
+      gqlRaw(REFRESH, undefined, undefined, cookie),
+      gqlRaw(REFRESH, undefined, undefined, cookie)
+    ]);
+    for (const res of [a, b]) {
+      expect(res.body.errors).toBeUndefined();
+      expect(res.body.data.refreshSession.user.email).toBe(email);
+      expect(refreshCookieFrom(res)).toBeDefined();
+      expect((res.headers['set-cookie'] as unknown as string[]).join()).not.toMatch(/mm_refresh=;/);
+    }
+    // Whichever cookie the browser ends up with keeps working
+    for (const res of [a, b]) {
+      const next = refreshCookieFrom(res);
+      expect((await gqlRaw(REFRESH, undefined, undefined, next)).body.errors).toBeUndefined();
+    }
+  });
+
+  it('ends the session when a used token comes back after the grace window', async () => {
+    const { email, cookie } = await signIn();
+    const first = await gqlRaw(REFRESH, undefined, undefined, cookie);
+    const live = refreshCookieFrom(first);
+    // Pretend the first refresh happened a minute ago
+    await User.updateOne(
+      { email },
+      { $set: { 'refreshTokens.$[t].usedAt': new Date(Date.now() - 60 * 1000) } },
+      { arrayFilters: [{ 't.usedAt': { $exists: true } }] }
+    );
+    const reuse = await gqlRaw(REFRESH, undefined, undefined, cookie);
+    expect(errorCode(reuse.body)).toBe('UNAUTHENTICATED');
+    expect((reuse.headers['set-cookie'] as unknown as string[]).join()).toMatch(/mm_refresh=;/);
+    // The newer token from the same session is gone too
+    expect(errorCode((await gqlRaw(REFRESH, undefined, undefined, live)).body)).toBe(
+      'UNAUTHENTICATED'
+    );
+  });
+
+  it("leaves the user's other devices signed in when one session is ended", async () => {
+    const { email, password, cookie } = await signIn();
+    const other = refreshCookieFrom(await gqlRaw(LOGIN, { email, password })) as string;
+    await gqlRaw(REFRESH, undefined, undefined, cookie);
+    await User.updateOne(
+      { email },
+      { $set: { 'refreshTokens.$[t].usedAt': new Date(Date.now() - 60 * 1000) } },
+      { arrayFilters: [{ 't.usedAt': { $exists: true } }] }
+    );
+    await gqlRaw(REFRESH, undefined, undefined, cookie);
+    expect((await gqlRaw(REFRESH, undefined, undefined, other)).body.errors).toBeUndefined();
+  });
+
+  it('gives a repeat within the grace period the cookie the first use set, not a second session', async () => {
+    const { email, cookie } = await signIn();
+    const first = await gqlRaw(REFRESH, undefined, undefined, cookie);
+    const repeat = await gqlRaw(REFRESH, undefined, undefined, cookie);
+    expect(refreshCookieFrom(repeat)).toBe(refreshCookieFrom(first));
+    const before = (await User.findOne({ email }))?.refreshTokens?.length;
+    await gqlRaw(REFRESH, undefined, undefined, cookie);
+    expect((await User.findOne({ email }))?.refreshTokens).toHaveLength(before as number);
+  });
+
+  it('signs out at once on logout, even just after a refresh', async () => {
     const { cookie } = await signIn();
-    expect((await gqlRaw(REFRESH, undefined, undefined, cookie)).body.errors).toBeUndefined();
+    const next = refreshCookieFrom(await gqlRaw(REFRESH, undefined, undefined, cookie));
+    await gqlRaw(LOGOUT, undefined, undefined, next);
+    expect(errorCode((await gqlRaw(REFRESH, undefined, undefined, next)).body)).toBe(
+      'UNAUTHENTICATED'
+    );
     expect(errorCode((await gqlRaw(REFRESH, undefined, undefined, cookie)).body)).toBe(
       'UNAUTHENTICATED'
     );
+  });
+
+  it("doesn't drop another device's token when one device refreshes often", async () => {
+    const { email, password, cookie } = await signIn();
+    const others: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      others.push(refreshCookieFrom(await gqlRaw(LOGIN, { email, password })) as string);
+    }
+    let current = cookie;
+    for (let i = 0; i < 12; i++) {
+      current = refreshCookieFrom(await gqlRaw(REFRESH, undefined, undefined, current)) as string;
+    }
+    for (const other of others) {
+      expect((await gqlRaw(REFRESH, undefined, undefined, other)).body.errors).toBeUndefined();
+    }
+  });
+
+  it('drops used tokens once the grace period has passed', async () => {
+    const { email, cookie } = await signIn();
+    const next = refreshCookieFrom(await gqlRaw(REFRESH, undefined, undefined, cookie)) as string;
+    await User.updateOne(
+      { email },
+      { $set: { 'refreshTokens.$[t].usedAt': new Date(Date.now() - 60 * 1000) } },
+      { arrayFilters: [{ 't.usedAt': { $exists: true } }] }
+    );
+    await gqlRaw(REFRESH, undefined, undefined, next);
+    const user = await User.findOne({ email });
+    expect(user?.refreshTokens?.filter(t => t.usedAt)).toHaveLength(1);
   });
 
   it('rejects a request without the cookie', async () => {
