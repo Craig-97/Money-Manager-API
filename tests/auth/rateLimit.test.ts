@@ -253,6 +253,8 @@ describe('operations written in other shapes', () => {
 
     expect((await gqlRaw(query)).body.errors).toBeUndefined();
     expect((await gqlRaw(query)).status).toBe(429);
+    // Reset emails may go out after the reply, so give them a moment before counting
+    await new Promise(resolve => setTimeout(resolve, 200));
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 });
