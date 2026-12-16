@@ -1,0 +1,1640 @@
+{
+  "_about": "Money rules shared by the app and the API. Both repos keep an identical copy of this file (API: tests/fixtures/moneyRules.json, app: src/test/moneyRules.json) and each runs every example through its own code, so the two can't drift apart without a test failing. Change one copy and change the other the same way. Dates are YYYY-MM-DD, money is in pounds. An example with \"pendingPr\" is skipped by the repo named in it (Money-Manager is the app, Money-Manager-API the API) until that pull request is merged; then remove the marker.",
+  "holidays": {
+    "none": [],
+    "englandAndWales": [
+      "2026-01-01",
+      "2026-04-03",
+      "2026-04-06",
+      "2026-05-04",
+      "2026-05-25",
+      "2026-08-31",
+      "2026-12-25",
+      "2026-12-28",
+      "2027-01-01",
+      "2027-03-26",
+      "2027-03-29",
+      "2027-05-03",
+      "2027-05-31",
+      "2027-08-30",
+      "2027-12-27",
+      "2027-12-28",
+      "2028-01-03"
+    ],
+    "scotland": [
+      "2026-01-01",
+      "2026-01-02",
+      "2026-04-03",
+      "2026-05-04",
+      "2026-08-03",
+      "2026-11-30",
+      "2026-12-25",
+      "2026-12-28",
+      "2027-01-01",
+      "2027-01-04"
+    ]
+  },
+  "recurrence": {
+    "occurrences": [
+      {
+        "name": "monthly on the 31st through short months",
+        "first": "2027-01-31",
+        "frequency": "MONTHLY",
+        "expect": [
+          "2027-01-31",
+          "2027-02-28",
+          "2027-03-31",
+          "2027-04-30",
+          "2027-05-31",
+          "2027-06-30",
+          "2027-07-31",
+          "2027-08-31",
+          "2027-09-30",
+          "2027-10-31",
+          "2027-11-30",
+          "2027-12-31",
+          "2028-01-31"
+        ]
+      },
+      {
+        "name": "monthly on the 31st into a leap February",
+        "first": "2027-12-31",
+        "frequency": "MONTHLY",
+        "expect": ["2027-12-31", "2028-01-31", "2028-02-29", "2028-03-31"]
+      },
+      {
+        "name": "monthly on the 30th into a leap February",
+        "first": "2028-01-30",
+        "frequency": "MONTHLY",
+        "expect": ["2028-01-30", "2028-02-29", "2028-03-30"]
+      },
+      {
+        "name": "monthly on the 29th into an ordinary February",
+        "first": "2026-12-29",
+        "frequency": "MONTHLY",
+        "expect": ["2026-12-29", "2027-01-29", "2027-02-28", "2027-03-29"]
+      },
+      {
+        "name": "monthly on the 29th into a leap February",
+        "first": "2027-12-29",
+        "frequency": "MONTHLY",
+        "expect": ["2027-12-29", "2028-01-29", "2028-02-29", "2028-03-29"]
+      },
+      {
+        "name": "monthly on the 30th into an ordinary February",
+        "first": "2026-12-30",
+        "frequency": "MONTHLY",
+        "expect": ["2026-12-30", "2027-01-30", "2027-02-28", "2027-03-30"]
+      },
+      {
+        "name": "monthly on the 31st from August",
+        "first": "2026-08-31",
+        "frequency": "MONTHLY",
+        "expect": [
+          "2026-08-31",
+          "2026-09-30",
+          "2026-10-31",
+          "2026-11-30",
+          "2026-12-31",
+          "2027-01-31"
+        ]
+      },
+      {
+        "name": "monthly on the 15th",
+        "first": "2026-11-15",
+        "frequency": "MONTHLY",
+        "expect": ["2026-11-15", "2026-12-15", "2027-01-15", "2027-02-15"]
+      },
+      {
+        "name": "weekly across New Year and the clocks going forward",
+        "first": "2027-03-18",
+        "frequency": "WEEKLY",
+        "expect": ["2027-03-18", "2027-03-25", "2027-04-01", "2027-04-08", "2027-04-15"]
+      },
+      {
+        "name": "weekly across the clocks going back",
+        "first": "2026-10-15",
+        "frequency": "WEEKLY",
+        "expect": ["2026-10-15", "2026-10-22", "2026-10-29", "2026-11-05"]
+      },
+      {
+        "name": "fortnightly across a leap day",
+        "first": "2028-02-17",
+        "frequency": "BIWEEKLY",
+        "expect": ["2028-02-17", "2028-03-02", "2028-03-16", "2028-03-30"]
+      },
+      {
+        "name": "fortnightly across New Year",
+        "first": "2026-12-18",
+        "frequency": "BIWEEKLY",
+        "expect": ["2026-12-18", "2027-01-01", "2027-01-15", "2027-01-29"]
+      },
+      {
+        "name": "quarterly on the 31st",
+        "first": "2026-01-31",
+        "frequency": "QUARTERLY",
+        "expect": [
+          "2026-01-31",
+          "2026-04-30",
+          "2026-07-31",
+          "2026-10-31",
+          "2027-01-31",
+          "2027-04-30"
+        ]
+      },
+      {
+        "name": "quarterly on the 30th through February",
+        "first": "2026-11-30",
+        "frequency": "QUARTERLY",
+        "expect": ["2026-11-30", "2027-02-28", "2027-05-30", "2027-08-30"]
+      },
+      {
+        "name": "every six months from the 31st of August",
+        "first": "2026-08-31",
+        "frequency": "BIANNUALLY",
+        "expect": ["2026-08-31", "2027-02-28", "2027-08-31", "2028-02-29", "2028-08-31"]
+      },
+      {
+        "name": "every six months on the 29th of February",
+        "first": "2028-02-29",
+        "frequency": "BIANNUALLY",
+        "expect": ["2028-02-29", "2028-08-29", "2029-02-28", "2029-08-29"]
+      },
+      {
+        "name": "yearly on the 29th of February",
+        "first": "2028-02-29",
+        "frequency": "ANNUALLY",
+        "expect": [
+          "2028-02-29",
+          "2029-02-28",
+          "2030-02-28",
+          "2031-02-28",
+          "2032-02-29",
+          "2033-02-28"
+        ]
+      },
+      {
+        "name": "yearly on the 31st of December",
+        "first": "2026-12-31",
+        "frequency": "ANNUALLY",
+        "expect": ["2026-12-31", "2027-12-31", "2028-12-31"]
+      }
+    ],
+    "next": [
+      {
+        "name": "before the first payment",
+        "first": "2027-03-15",
+        "frequency": "MONTHLY",
+        "from": "2027-01-01",
+        "expect": "2027-03-15"
+      },
+      {
+        "name": "on the first payment",
+        "first": "2027-03-15",
+        "frequency": "MONTHLY",
+        "from": "2027-03-15",
+        "expect": "2027-03-15"
+      },
+      {
+        "name": "the day after a payment",
+        "first": "2027-03-15",
+        "frequency": "MONTHLY",
+        "from": "2027-03-16",
+        "expect": "2027-04-15"
+      },
+      {
+        "name": "a short month for the 31st",
+        "first": "2027-01-31",
+        "frequency": "MONTHLY",
+        "from": "2027-02-01",
+        "expect": "2027-02-28"
+      },
+      {
+        "name": "a leap February for the 31st",
+        "first": "2028-01-31",
+        "frequency": "MONTHLY",
+        "from": "2028-02-01",
+        "expect": "2028-02-29"
+      },
+      {
+        "name": "the day after a leap day",
+        "first": "2028-01-31",
+        "frequency": "MONTHLY",
+        "from": "2028-03-01",
+        "expect": "2028-03-31"
+      },
+      {
+        "name": "weekly, years after the first",
+        "first": "2026-01-05",
+        "frequency": "WEEKLY",
+        "from": "2030-06-15",
+        "expect": "2030-06-17"
+      },
+      {
+        "name": "fortnightly on a payment",
+        "first": "2026-12-18",
+        "frequency": "BIWEEKLY",
+        "from": "2027-01-15",
+        "expect": "2027-01-15"
+      },
+      {
+        "name": "fortnightly the day after",
+        "first": "2026-12-18",
+        "frequency": "BIWEEKLY",
+        "from": "2027-01-16",
+        "expect": "2027-01-29"
+      },
+      {
+        "name": "quarterly after the 30th of April",
+        "first": "2026-01-31",
+        "frequency": "QUARTERLY",
+        "from": "2026-05-01",
+        "expect": "2026-07-31"
+      },
+      {
+        "name": "yearly from a leap day, in an ordinary year",
+        "first": "2028-02-29",
+        "frequency": "ANNUALLY",
+        "from": "2029-01-01",
+        "expect": "2029-02-28"
+      },
+      {
+        "name": "yearly from a leap day, the day after",
+        "first": "2028-02-29",
+        "frequency": "ANNUALLY",
+        "from": "2029-03-01",
+        "expect": "2030-02-28"
+      },
+      {
+        "name": "the last payment itself",
+        "first": "2027-01-31",
+        "frequency": "MONTHLY",
+        "last": "2027-04-30",
+        "from": "2027-04-30",
+        "expect": "2027-04-30"
+      },
+      {
+        "name": "after the last payment",
+        "first": "2027-01-31",
+        "frequency": "MONTHLY",
+        "last": "2027-04-30",
+        "from": "2027-05-01",
+        "expect": null
+      },
+      {
+        "name": "a last date between two payments",
+        "first": "2027-01-15",
+        "frequency": "MONTHLY",
+        "last": "2027-02-20",
+        "from": "2027-03-01",
+        "expect": null
+      },
+      {
+        "name": "a last date before the first payment",
+        "first": "2027-01-15",
+        "frequency": "MONTHLY",
+        "last": "2026-12-31",
+        "from": "2027-01-01",
+        "expect": null
+      }
+    ]
+  },
+  "nonWorkingDay": [
+    {
+      "name": "a working day stays put",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-01-12",
+      "expect": "2027-01-12"
+    },
+    {
+      "name": "a working day stays put, moved before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2027-01-12",
+      "expect": "2027-01-12"
+    },
+    {
+      "name": "Saturday, next working day",
+      "rule": "NEXT",
+      "holidays": "none",
+      "date": "2027-01-09",
+      "expect": "2027-01-11"
+    },
+    {
+      "name": "Sunday, next working day",
+      "rule": "NEXT",
+      "holidays": "none",
+      "date": "2027-01-10",
+      "expect": "2027-01-11"
+    },
+    {
+      "name": "Saturday, working day before",
+      "rule": "BEFORE",
+      "holidays": "none",
+      "date": "2027-01-09",
+      "expect": "2027-01-08"
+    },
+    {
+      "name": "Sunday, working day before",
+      "rule": "BEFORE",
+      "holidays": "none",
+      "date": "2027-01-10",
+      "expect": "2027-01-08"
+    },
+    {
+      "name": "Saturday, on the day",
+      "rule": "ON_DAY",
+      "holidays": "none",
+      "date": "2027-01-09",
+      "expect": "2027-01-09"
+    },
+    {
+      "name": "Sunday, on the day",
+      "rule": "ON_DAY",
+      "holidays": "none",
+      "date": "2027-01-10",
+      "expect": "2027-01-10"
+    },
+    {
+      "name": "a bank holiday Monday, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-05-03",
+      "expect": "2027-05-04"
+    },
+    {
+      "name": "a bank holiday Monday, working day before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2027-05-03",
+      "expect": "2027-04-30"
+    },
+    {
+      "name": "a bank holiday Monday, on the day",
+      "rule": "ON_DAY",
+      "holidays": "englandAndWales",
+      "date": "2027-05-03",
+      "expect": "2027-05-03"
+    },
+    {
+      "name": "Good Friday, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-03-26",
+      "expect": "2027-03-30"
+    },
+    {
+      "name": "Good Friday, working day before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2027-03-26",
+      "expect": "2027-03-25"
+    },
+    {
+      "name": "Easter Saturday, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-03-27",
+      "expect": "2027-03-30"
+    },
+    {
+      "name": "Easter Sunday, working day before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2027-03-28",
+      "expect": "2027-03-25"
+    },
+    {
+      "name": "Christmas Day on a Friday, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2026-12-25",
+      "expect": "2026-12-29"
+    },
+    {
+      "name": "Christmas Day on a Friday, working day before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2026-12-25",
+      "expect": "2026-12-24"
+    },
+    {
+      "name": "the Saturday after it, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2026-12-26",
+      "expect": "2026-12-29"
+    },
+    {
+      "name": "the Saturday after it, working day before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2026-12-26",
+      "expect": "2026-12-24"
+    },
+    {
+      "name": "the Sunday after it, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2026-12-27",
+      "expect": "2026-12-29"
+    },
+    {
+      "name": "Christmas Day on a Saturday, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-12-25",
+      "expect": "2027-12-29"
+    },
+    {
+      "name": "Christmas Day on a Saturday, working day before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2027-12-25",
+      "expect": "2027-12-24"
+    },
+    {
+      "name": "Boxing Day on a Sunday, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-12-26",
+      "expect": "2027-12-29"
+    },
+    {
+      "name": "New Year's Day on a Friday, next working day",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-01-01",
+      "expect": "2027-01-04"
+    },
+    {
+      "name": "New Year's Day on a Friday, working day before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2027-01-01",
+      "expect": "2026-12-31"
+    },
+    {
+      "name": "2 January is a working day in England",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2026-01-02",
+      "expect": "2026-01-02"
+    },
+    {
+      "name": "2 January is a holiday in Scotland, next working day",
+      "rule": "NEXT",
+      "holidays": "scotland",
+      "date": "2026-01-02",
+      "expect": "2026-01-05"
+    },
+    {
+      "name": "2 January is a holiday in Scotland, working day before",
+      "rule": "BEFORE",
+      "holidays": "scotland",
+      "date": "2026-01-02",
+      "expect": "2025-12-31"
+    },
+    {
+      "name": "the summer holiday in Scotland is early August",
+      "rule": "NEXT",
+      "holidays": "scotland",
+      "date": "2026-08-03",
+      "expect": "2026-08-04"
+    },
+    {
+      "name": "the summer holiday in England is late August",
+      "rule": "NEXT",
+      "holidays": "scotland",
+      "date": "2026-08-31",
+      "expect": "2026-08-31"
+    },
+    {
+      "name": "the summer holiday in England is late August, England",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2026-08-31",
+      "expect": "2026-09-01"
+    },
+    {
+      "name": "St Andrew's Day in Scotland",
+      "rule": "NEXT",
+      "holidays": "scotland",
+      "date": "2026-11-30",
+      "expect": "2026-12-01"
+    },
+    {
+      "name": "a day moves over a bank holiday to the end of a weekend, next",
+      "rule": "NEXT",
+      "holidays": "englandAndWales",
+      "date": "2027-05-01",
+      "expect": "2027-05-04"
+    },
+    {
+      "name": "a day moves over a bank holiday to the end of a weekend, before",
+      "rule": "BEFORE",
+      "holidays": "englandAndWales",
+      "date": "2027-05-02",
+      "expect": "2027-04-30"
+    }
+  ],
+  "payday": [
+    {
+      "name": "last working day of the month",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-09-01",
+      "to": "2027-03-31",
+      "expect": [
+        "2026-09-30",
+        "2026-10-30",
+        "2026-11-30",
+        "2026-12-31",
+        "2027-01-29",
+        "2027-02-26",
+        "2027-03-31"
+      ]
+    },
+    {
+      "name": "last working day with the summer bank holiday on the 31st",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-07-01",
+      "to": "2026-09-30",
+      "expect": ["2026-07-31", "2026-08-28", "2026-09-30"]
+    },
+    {
+      "name": "last working day through a leap February",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY"
+      },
+      "holidays": "englandAndWales",
+      "from": "2028-01-01",
+      "to": "2028-03-31",
+      "expect": ["2028-01-31", "2028-02-29", "2028-03-31"]
+    },
+    {
+      "name": "last working day when the last day is a Saturday",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY"
+      },
+      "holidays": "none",
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "expect": ["2026-10-30"]
+    },
+    {
+      "name": "last working day on a range ending on payday",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY"
+      },
+      "holidays": "none",
+      "from": "2026-11-30",
+      "to": "2026-11-30",
+      "expect": ["2026-11-30"]
+    },
+    {
+      "name": "last working day on a range starting after payday",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY"
+      },
+      "holidays": "none",
+      "from": "2026-12-01",
+      "to": "2026-12-30",
+      "expect": []
+    },
+    {
+      "name": "the 25th, when December's is Christmas Day",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 25
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-10-01",
+      "to": "2027-02-28",
+      "expect": ["2026-10-23", "2026-11-25", "2026-12-24", "2027-01-25", "2027-02-25"]
+    },
+    {
+      "name": "the 1st, when January's is a bank holiday",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 1
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-11-01",
+      "to": "2028-02-01",
+      "expect": [
+        "2026-12-01",
+        "2026-12-31",
+        "2027-02-01",
+        "2027-03-01",
+        "2027-04-01",
+        "2027-04-30",
+        "2027-06-01",
+        "2027-07-01",
+        "2027-07-30",
+        "2027-09-01",
+        "2027-10-01",
+        "2027-11-01",
+        "2027-12-01",
+        "2027-12-31",
+        "2028-02-01"
+      ]
+    },
+    {
+      "name": "the 31st through short months",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 31
+      },
+      "holidays": "none",
+      "from": "2027-01-01",
+      "to": "2027-06-30",
+      "expect": ["2027-01-29", "2027-02-26", "2027-03-31", "2027-04-30", "2027-05-31", "2027-06-30"]
+    },
+    {
+      "name": "the 31st into a leap February",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 31
+      },
+      "holidays": "none",
+      "from": "2028-01-01",
+      "to": "2028-03-31",
+      "expect": ["2028-01-31", "2028-02-29", "2028-03-31"]
+    },
+    {
+      "name": "the 29th into an ordinary February",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 29
+      },
+      "holidays": "none",
+      "from": "2027-01-01",
+      "to": "2027-03-31",
+      "expect": ["2027-01-29", "2027-02-26", "2027-03-29"]
+    },
+    {
+      "name": "the 30th into a leap February",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 30
+      },
+      "holidays": "none",
+      "from": "2028-01-01",
+      "to": "2028-03-31",
+      "expect": ["2028-01-28", "2028-02-29", "2028-03-30"]
+    },
+    {
+      "name": "the 3rd, on a bank holiday Monday in May",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 3
+      },
+      "holidays": "englandAndWales",
+      "from": "2027-04-01",
+      "to": "2027-06-30",
+      "expect": ["2027-04-02", "2027-04-30", "2027-06-03"]
+    },
+    {
+      "name": "the 4th in Scotland, with 4 January a bank holiday",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 4
+      },
+      "holidays": "scotland",
+      "from": "2026-12-01",
+      "to": "2027-02-28",
+      "expect": ["2026-12-04", "2026-12-31", "2027-02-04"]
+    },
+    {
+      "name": "last Friday",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_WEEKDAY",
+        "weekday": "FRIDAY"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-10-01",
+      "to": "2027-02-28",
+      "expect": ["2026-10-30", "2026-11-27", "2026-12-24", "2027-01-29", "2027-02-26"]
+    },
+    {
+      "name": "last Monday, with the summer bank holiday on it",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_WEEKDAY",
+        "weekday": "MONDAY"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-07-01",
+      "to": "2026-10-31",
+      "expect": ["2026-07-27", "2026-08-28", "2026-09-28", "2026-10-26"]
+    },
+    {
+      "name": "last Thursday",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_WEEKDAY",
+        "weekday": "THURSDAY"
+      },
+      "holidays": "none",
+      "from": "2026-09-01",
+      "to": "2026-12-31",
+      "expect": ["2026-09-24", "2026-10-29", "2026-11-26", "2026-12-31"]
+    },
+    {
+      "name": "last Wednesday, on the last day of the month",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_WEEKDAY",
+        "weekday": "WEDNESDAY"
+      },
+      "holidays": "none",
+      "from": "2026-09-01",
+      "to": "2026-12-31",
+      "expect": ["2026-09-30", "2026-10-28", "2026-11-25", "2026-12-30"]
+    },
+    {
+      "name": "weekly on Fridays across Christmas and New Year",
+      "rule": {
+        "frequency": "WEEKLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "FRIDAY",
+        "firstPayDate": "2026-12-04"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-12-01",
+      "to": "2027-01-31",
+      "expect": [
+        "2026-12-04",
+        "2026-12-11",
+        "2026-12-18",
+        "2026-12-24",
+        "2026-12-31",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-01-29"
+      ]
+    },
+    {
+      "name": "weekly on a weekday later than the first pay date",
+      "rule": {
+        "frequency": "WEEKLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "WEDNESDAY",
+        "firstPayDate": "2026-12-04"
+      },
+      "holidays": "none",
+      "from": "2026-12-01",
+      "to": "2027-01-06",
+      "expect": ["2026-12-02", "2026-12-09", "2026-12-16", "2026-12-23", "2026-12-30", "2027-01-06"]
+    },
+    {
+      "name": "weekly counting from a first pay date long ago",
+      "rule": {
+        "frequency": "WEEKLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "FRIDAY",
+        "firstPayDate": "2024-01-05"
+      },
+      "holidays": "englandAndWales",
+      "from": "2027-03-15",
+      "to": "2027-04-16",
+      "expect": ["2027-03-19", "2027-03-25", "2027-04-02", "2027-04-09", "2027-04-16"]
+    },
+    {
+      "name": "weekly counting back from a first pay date in the future",
+      "rule": {
+        "frequency": "WEEKLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "FRIDAY",
+        "firstPayDate": "2027-06-04"
+      },
+      "holidays": "none",
+      "from": "2027-04-01",
+      "to": "2027-04-30",
+      "expect": ["2027-04-02", "2027-04-09", "2027-04-16", "2027-04-23", "2027-04-30"]
+    },
+    {
+      "name": "fortnightly, with a payday on Christmas Day",
+      "rule": {
+        "frequency": "FORTNIGHTLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "FRIDAY",
+        "firstPayDate": "2026-12-11"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-12-01",
+      "to": "2027-02-28",
+      "expect": ["2026-12-11", "2026-12-24", "2027-01-08", "2027-01-22", "2027-02-05", "2027-02-19"]
+    },
+    {
+      "name": "fortnightly on Mondays, with Easter Monday",
+      "rule": {
+        "frequency": "FORTNIGHTLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "MONDAY",
+        "firstPayDate": "2027-03-01"
+      },
+      "holidays": "englandAndWales",
+      "from": "2027-03-01",
+      "to": "2027-05-31",
+      "expect": [
+        "2027-03-01",
+        "2027-03-15",
+        "2027-03-25",
+        "2027-04-12",
+        "2027-04-26",
+        "2027-05-10",
+        "2027-05-24"
+      ]
+    },
+    {
+      "name": "four-weekly on Thursdays",
+      "rule": {
+        "frequency": "FOUR_WEEKLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "THURSDAY",
+        "firstPayDate": "2026-10-01"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-10-01",
+      "to": "2027-04-30",
+      "expect": [
+        "2026-10-01",
+        "2026-10-29",
+        "2026-11-26",
+        "2026-12-24",
+        "2027-01-21",
+        "2027-02-18",
+        "2027-03-18",
+        "2027-04-15"
+      ]
+    },
+    {
+      "name": "four-weekly, with Christmas Day on a payday",
+      "rule": {
+        "frequency": "FOUR_WEEKLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "FRIDAY",
+        "firstPayDate": "2026-11-27"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-11-01",
+      "to": "2027-03-31",
+      "expect": ["2026-11-27", "2026-12-24", "2027-01-22", "2027-02-19", "2027-03-19"]
+    },
+    {
+      "name": "four-weekly, counting back from a later first pay date",
+      "rule": {
+        "frequency": "FOUR_WEEKLY",
+        "type": "SET_WEEKDAY",
+        "weekday": "THURSDAY",
+        "firstPayDate": "2027-04-01"
+      },
+      "holidays": "none",
+      "from": "2026-11-01",
+      "to": "2027-01-31",
+      "expect": ["2026-11-12", "2026-12-10", "2027-01-07"]
+    },
+    {
+      "name": "quarterly last working day from March",
+      "rule": {
+        "frequency": "QUARTERLY",
+        "type": "LAST_DAY",
+        "firstPayDate": "2026-03-31"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-06-01",
+      "to": "2027-06-30",
+      "expect": ["2026-06-30", "2026-09-30", "2026-12-31", "2027-03-31", "2027-06-30"]
+    },
+    {
+      "name": "quarterly on the 31st, from a month that isn't this one",
+      "rule": {
+        "frequency": "QUARTERLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 31,
+        "firstPayDate": "2026-01-31"
+      },
+      "holidays": "none",
+      "from": "2026-10-01",
+      "to": "2027-04-30",
+      "expect": ["2026-10-30", "2027-01-29", "2027-04-30"]
+    },
+    {
+      "name": "every six months on the 15th",
+      "rule": {
+        "frequency": "BIANNUAL",
+        "type": "SET_DAY",
+        "dayOfMonth": 15,
+        "firstPayDate": "2026-06-15"
+      },
+      "holidays": "none",
+      "from": "2026-01-01",
+      "to": "2028-01-31",
+      "expect": ["2026-06-15", "2026-12-15", "2027-06-15", "2027-12-15"]
+    },
+    {
+      "name": "yearly, last working day of December",
+      "rule": {
+        "frequency": "ANNUAL",
+        "type": "LAST_DAY",
+        "firstPayDate": "2026-12-31"
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-01-01",
+      "to": "2029-12-31",
+      "expect": ["2026-12-31", "2027-12-31", "2028-12-29", "2029-12-31"]
+    },
+    {
+      "name": "last Friday moved by the user from Christmas Eve",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_WEEKDAY",
+        "weekday": "FRIDAY",
+        "overrides": [
+          {
+            "for": "2026-12-24",
+            "date": "2026-12-17"
+          }
+        ]
+      },
+      "holidays": "englandAndWales",
+      "from": "2026-12-01",
+      "to": "2027-02-28",
+      "expect": ["2026-12-17", "2027-01-29", "2027-02-26"]
+    },
+    {
+      "name": "a payday moved later, into the next month",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY",
+        "overrides": [
+          {
+            "for": "2026-11-30",
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      "holidays": "none",
+      "from": "2026-11-01",
+      "to": "2027-01-31",
+      "expect": ["2026-12-02", "2026-12-31", "2027-01-29"]
+    },
+    {
+      "name": "a move for a date the rule no longer gives",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY",
+        "overrides": [
+          {
+            "for": "2026-11-27",
+            "date": "2026-11-20"
+          }
+        ]
+      },
+      "holidays": "none",
+      "from": "2026-11-01",
+      "to": "2026-12-31",
+      "expect": ["2026-11-30", "2026-12-31"]
+    }
+  ],
+  "pendingInterest": [
+    {
+      "name": "a month at 12%",
+      "balance": 1200,
+      "apr": 12,
+      "accrued": 0,
+      "accruedTo": "2030-01-01",
+      "today": "2030-02-01",
+      "expect": 12.23
+    },
+    {
+      "name": "a week at 10%",
+      "balance": 5200,
+      "apr": 10,
+      "accrued": 0,
+      "accruedTo": "2030-01-17",
+      "today": "2030-01-24",
+      "expect": 9.97
+    },
+    {
+      "name": "built up already, then ten days",
+      "balance": 1825,
+      "apr": 10,
+      "accrued": 10,
+      "accruedTo": "2030-01-11",
+      "today": "2030-01-21",
+      "expect": 15
+    },
+    {
+      "name": "a day",
+      "balance": 3650,
+      "apr": 10,
+      "accrued": 0,
+      "accruedTo": "2030-01-01",
+      "today": "2030-01-02",
+      "expect": 1
+    },
+    {
+      "name": "a leap February",
+      "balance": 2400,
+      "apr": 24,
+      "accrued": 0,
+      "accruedTo": "2028-02-01",
+      "today": "2028-03-01",
+      "expect": 45.76
+    },
+    {
+      "name": "the same month in an ordinary year",
+      "balance": 2400,
+      "apr": 24,
+      "accrued": 0,
+      "accruedTo": "2027-02-01",
+      "today": "2027-03-01",
+      "expect": 44.19
+    },
+    {
+      "name": "a full year at 19.9%",
+      "balance": 1000,
+      "apr": 19.9,
+      "accrued": 0,
+      "accruedTo": "2029-01-01",
+      "today": "2030-01-01",
+      "expect": 199
+    },
+    {
+      "name": "across the clocks going back",
+      "balance": 1000,
+      "apr": 24,
+      "accrued": 0,
+      "accruedTo": "2026-10-24",
+      "today": "2026-10-26",
+      "expect": 1.32
+    },
+    {
+      "name": "no interest rate",
+      "balance": 800,
+      "apr": 0,
+      "accrued": 0,
+      "accruedTo": "2030-01-01",
+      "today": "2030-02-01",
+      "expect": 0
+    },
+    {
+      "name": "no days yet",
+      "balance": 800,
+      "apr": 12,
+      "accrued": 0,
+      "accruedTo": "2030-01-01",
+      "today": "2030-01-01",
+      "expect": 0
+    },
+    {
+      "name": "what was built up stays when nothing is counted again",
+      "balance": 800,
+      "apr": 12,
+      "accrued": 3.456,
+      "accruedTo": "2030-02-01",
+      "today": "2030-01-15",
+      "expect": 3.46
+    },
+    {
+      "name": "an overpaid debt owes none",
+      "balance": -50,
+      "apr": 20,
+      "accrued": 0,
+      "accruedTo": "2030-01-01",
+      "today": "2030-02-01",
+      "expect": 0
+    },
+    {
+      "name": "an overpaid debt keeps what was built up",
+      "balance": -50,
+      "apr": 20,
+      "accrued": 2.5,
+      "accruedTo": "2030-01-01",
+      "today": "2030-02-01",
+      "expect": 2.5
+    },
+    {
+      "name": "rounded up when added",
+      "balance": 333.33,
+      "apr": 19.9,
+      "accrued": 0,
+      "accruedTo": "2030-01-01",
+      "today": "2030-01-31",
+      "expect": 5.45
+    },
+    {
+      "name": "rounded down when added",
+      "balance": 1234.56,
+      "apr": 7.5,
+      "accrued": 0,
+      "accruedTo": "2030-01-01",
+      "today": "2030-01-10",
+      "expect": 2.28
+    },
+    {
+      "name": "a fraction of a penny built up already rounds up",
+      "balance": 100,
+      "apr": 0,
+      "accrued": 1.006,
+      "accruedTo": "2030-01-01",
+      "today": "2030-01-10",
+      "expect": 1.01
+    },
+    {
+      "name": "a credit card at 24.9% for a month",
+      "balance": 2340,
+      "apr": 24.9,
+      "accrued": 0,
+      "accruedTo": "2026-09-15",
+      "today": "2026-10-15",
+      "expect": 47.89
+    }
+  ],
+  "debtPayments": [
+    {
+      "name": "a month of interest comes on before the payment comes off",
+      "debt": {
+        "balance": 1200,
+        "apr": 12,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 100,
+      "dates": ["2030-02-01"],
+      "expect": {
+        "interest": 12.23,
+        "reduction": 87.77,
+        "balanceAfter": 1112.23
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a week at 10%",
+      "debt": {
+        "balance": 5200,
+        "apr": 10,
+        "accrued": 0,
+        "accruedTo": "2030-01-17"
+      },
+      "amount": 50,
+      "dates": ["2030-01-24"],
+      "expect": {
+        "interest": 9.97,
+        "reduction": 40.03,
+        "balanceAfter": 5159.97
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "interest already built up, then the days since",
+      "debt": {
+        "balance": 1825,
+        "apr": 10,
+        "accrued": 10,
+        "accruedTo": "2030-01-11"
+      },
+      "amount": 100,
+      "dates": ["2030-01-21"],
+      "expect": {
+        "interest": 15,
+        "reduction": 85,
+        "balanceAfter": 1740
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a credit card at 24.9% for a month",
+      "debt": {
+        "balance": 2340,
+        "apr": 24.9,
+        "accrued": 0,
+        "accruedTo": "2026-09-15"
+      },
+      "amount": 150,
+      "dates": ["2026-10-15"],
+      "expect": {
+        "interest": 47.89,
+        "reduction": 102.11,
+        "balanceAfter": 2237.89
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "several payments in turn, each on the smaller balance",
+      "debt": {
+        "balance": 1000,
+        "apr": 12,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 20,
+      "dates": ["2030-01-31", "2030-03-02"],
+      "expect": {
+        "interest": 19.62,
+        "reduction": 20.38,
+        "balanceAfter": 979.62
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "three payments across a leap day",
+      "debt": {
+        "balance": 3000,
+        "apr": 18,
+        "accrued": 0,
+        "accruedTo": "2028-01-15"
+      },
+      "amount": 200,
+      "dates": ["2028-02-15", "2028-03-15", "2028-04-15"],
+      "expect": {
+        "interest": 127.63,
+        "reduction": 472.37,
+        "balanceAfter": 2527.63
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "three payments across a leap day, in an ordinary year",
+      "debt": {
+        "balance": 3000,
+        "apr": 18,
+        "accrued": 0,
+        "accruedTo": "2027-01-15"
+      },
+      "amount": 200,
+      "dates": ["2027-02-15", "2027-03-15", "2027-04-15"],
+      "expect": {
+        "interest": 126.21,
+        "reduction": 473.79,
+        "balanceAfter": 2526.21
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "built up interest is counted once, in the first payment",
+      "debt": {
+        "balance": 2000,
+        "apr": 15,
+        "accrued": 4.321,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 80,
+      "dates": ["2030-01-31", "2030-03-02"],
+      "expect": {
+        "interest": 53.01,
+        "reduction": 106.99,
+        "balanceAfter": 1893.01
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a payment bigger than what is owed leaves nothing",
+      "debt": {
+        "balance": 50,
+        "apr": 0,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 80,
+      "dates": ["2030-02-01"],
+      "expect": {
+        "interest": 0,
+        "reduction": 50,
+        "balanceAfter": 0
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a payment bigger than what is owed with interest",
+      "debt": {
+        "balance": 50,
+        "apr": 12,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 80,
+      "dates": ["2030-02-01"],
+      "expect": {
+        "interest": 0.51,
+        "reduction": 50,
+        "balanceAfter": 0
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a debt already at nothing stays there",
+      "debt": {
+        "balance": 0,
+        "apr": 20,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 40,
+      "dates": ["2030-02-01"],
+      "expect": {
+        "interest": 0,
+        "reduction": 0,
+        "balanceAfter": 0
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a debt cleared by the first of two payments",
+      "debt": {
+        "balance": 90,
+        "apr": 0,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 100,
+      "dates": ["2030-02-01", "2030-03-01"],
+      "expect": {
+        "interest": 0,
+        "reduction": 90,
+        "balanceAfter": 0
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "no interest rate",
+      "debt": {
+        "balance": 600,
+        "apr": 0,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 100,
+      "dates": ["2030-02-01", "2030-03-01"],
+      "expect": {
+        "interest": 0,
+        "reduction": 200,
+        "balanceAfter": 400
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "interest rounded up when added",
+      "debt": {
+        "balance": 333.33,
+        "apr": 19.9,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 50,
+      "dates": ["2030-01-31"],
+      "expect": {
+        "interest": 5.45,
+        "reduction": 44.55,
+        "balanceAfter": 288.78
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "interest rounded down when added",
+      "debt": {
+        "balance": 1234.56,
+        "apr": 7.5,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 100,
+      "dates": ["2030-01-10"],
+      "expect": {
+        "interest": 2.28,
+        "reduction": 97.72,
+        "balanceAfter": 1136.84
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "the second payment pays interest on the smaller balance only",
+      "debt": {
+        "balance": 500,
+        "apr": 30,
+        "accrued": 0,
+        "accruedTo": "2030-01-01"
+      },
+      "amount": 400,
+      "dates": ["2030-02-01", "2030-03-01"],
+      "expect": {
+        "interest": 15.33,
+        "reduction": 500,
+        "balanceAfter": 0
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a payment paid on the day interest was counted to",
+      "debt": {
+        "balance": 700,
+        "apr": 12,
+        "accrued": 0,
+        "accruedTo": "2030-02-01"
+      },
+      "amount": 100,
+      "dates": ["2030-02-01"],
+      "expect": {
+        "interest": 0,
+        "reduction": 100,
+        "balanceAfter": 600
+      },
+      "pendingPr": "Money-Manager#51"
+    }
+  ],
+  "debtOnMovedDate": [
+    {
+      "name": "a Sunday payment goes out the Monday and counts interest to the Sunday",
+      "schedule": {
+        "first": "2026-10-10",
+        "frequency": "MONTHLY",
+        "rule": "NEXT",
+        "holidays": "none"
+      },
+      "goesOut": "2027-01-11",
+      "debt": {
+        "balance": 1000,
+        "apr": 24,
+        "accrued": 0,
+        "accruedTo": "2026-12-10"
+      },
+      "amount": 100,
+      "expect": {
+        "scheduled": "2027-01-10",
+        "interest": 20.38,
+        "reduction": 79.62,
+        "balanceAfter": 920.38
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a Saturday payment goes out the Monday and counts interest to the Saturday",
+      "schedule": {
+        "first": "2026-10-09",
+        "frequency": "MONTHLY",
+        "rule": "NEXT",
+        "holidays": "none"
+      },
+      "goesOut": "2027-01-11",
+      "debt": {
+        "balance": 1000,
+        "apr": 24,
+        "accrued": 0,
+        "accruedTo": "2026-12-09"
+      },
+      "amount": 100,
+      "expect": {
+        "scheduled": "2027-01-09",
+        "interest": 20.38,
+        "reduction": 79.62,
+        "balanceAfter": 920.38
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a Sunday payment moved back goes out the Friday and counts interest to the Sunday",
+      "schedule": {
+        "first": "2026-10-10",
+        "frequency": "MONTHLY",
+        "rule": "BEFORE",
+        "holidays": "none"
+      },
+      "goesOut": "2027-01-08",
+      "debt": {
+        "balance": 1000,
+        "apr": 24,
+        "accrued": 0,
+        "accruedTo": "2026-12-10"
+      },
+      "amount": 100,
+      "expect": {
+        "scheduled": "2027-01-10",
+        "interest": 20.38,
+        "reduction": 79.62,
+        "balanceAfter": 920.38
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a payment kept on the day counts interest to the day",
+      "schedule": {
+        "first": "2026-10-10",
+        "frequency": "MONTHLY",
+        "rule": "ON_DAY",
+        "holidays": "none"
+      },
+      "goesOut": "2027-01-10",
+      "debt": {
+        "balance": 1000,
+        "apr": 24,
+        "accrued": 0,
+        "accruedTo": "2026-12-10"
+      },
+      "amount": 100,
+      "expect": {
+        "scheduled": "2027-01-10",
+        "interest": 20.38,
+        "reduction": 79.62,
+        "balanceAfter": 920.38
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a Christmas Day payment goes out after the bank holidays",
+      "schedule": {
+        "first": "2026-10-25",
+        "frequency": "MONTHLY",
+        "rule": "NEXT",
+        "holidays": "englandAndWales"
+      },
+      "goesOut": "2026-12-29",
+      "debt": {
+        "balance": 2500,
+        "apr": 21.9,
+        "accrued": 0,
+        "accruedTo": "2026-11-25"
+      },
+      "amount": 150,
+      "expect": {
+        "scheduled": "2026-12-25",
+        "interest": 45,
+        "reduction": 105,
+        "balanceAfter": 2395
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a payment on a working day is unmoved",
+      "schedule": {
+        "first": "2026-10-12",
+        "frequency": "MONTHLY",
+        "rule": "NEXT",
+        "holidays": "englandAndWales"
+      },
+      "goesOut": "2027-01-12",
+      "debt": {
+        "balance": 1000,
+        "apr": 24,
+        "accrued": 0,
+        "accruedTo": "2026-12-12"
+      },
+      "amount": 100,
+      "expect": {
+        "scheduled": "2027-01-12",
+        "interest": 20.38,
+        "reduction": 79.62,
+        "balanceAfter": 920.38
+      },
+      "pendingPr": "Money-Manager#51"
+    },
+    {
+      "name": "a weekly payment moved off a Sunday",
+      "schedule": {
+        "first": "2027-01-03",
+        "frequency": "WEEKLY",
+        "rule": "NEXT",
+        "holidays": "none"
+      },
+      "goesOut": "2027-01-18",
+      "debt": {
+        "balance": 400,
+        "apr": 18,
+        "accrued": 0,
+        "accruedTo": "2027-01-10"
+      },
+      "amount": 25,
+      "expect": {
+        "scheduled": "2027-01-17",
+        "interest": 1.38,
+        "reduction": 23.62,
+        "balanceAfter": 376.38
+      },
+      "pendingPr": "Money-Manager#51"
+    }
+  ]
+}
