@@ -27,7 +27,9 @@ const UserSchema = new Schema<User>({
   surname: String,
   email: {
     type: String,
-    required: true
+    required: true,
+    lowercase: true,
+    trim: true
   },
   password: {
     type: String,

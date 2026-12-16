@@ -87,6 +87,15 @@ describe('email case', () => {
   });
 });
 
+describe('User model', () => {
+  it('lowercases and trims an email saved by anything that skips normalizeEmail', async () => {
+    const saved = await mongoose
+      .model('User')
+      .create({ email: '  Mixed@Example.COM ', password: 'x' });
+    expect(saved.email).toBe('mixed@example.com');
+  });
+});
+
 describe('findEmailClashes', () => {
   it('groups accounts that match once lowercased', () => {
     const users = [
