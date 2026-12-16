@@ -48,7 +48,7 @@ The settings are checked when the server starts. If a required one is missing or
 
 ## Access
 
-Every operation acts only on the signed-in user's own data. Ids that belong to someone else are refused with `FORBIDDEN`, the same as ids that don't exist, so the API never reveals which ids are real. The user operations take no id and always act on the caller. A budget belongs to the user who created it (`Budget.user`), and every record belongs to a budget through its own `budget` field, so access is checked by who owns that budget. Creates and budget-wide operations name the budget with `input.budgetId`; updates and deletes go by the record's id and use the budget it's already in, so a record can never be moved to another budget. `budget` with no id gives the user's default budget, the one set up first.
+Every operation acts only on the signed-in user's own data. A budget id that belongs to someone else is refused with `FORBIDDEN`, the same as one that doesn't exist, and a payment, account, note or payday id that belongs to someone else gets its usual `..._NOT_FOUND` error, the same as one that doesn't exist, so the API never reveals which ids are real. The user operations take no id and always act on the caller. A budget belongs to the user who created it (`Budget.user`), and every record belongs to a budget through its own `budget` field, so access is checked by who owns that budget. Creates and budget-wide operations name the budget with `input.budgetId`; updates and deletes go by the record's id and use the budget it's already in, so a record can never be moved to another budget. `budget` with no id gives the user's default budget, the one set up first.
 
 ## Accounts
 

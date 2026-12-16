@@ -253,7 +253,9 @@ describe('payment history', () => {
     const other = await createUserWithBudget();
     const query = `query ($id: ID!) { recurringPayment(id: $id) { id } }`;
 
-    expect(errorCode(await gql(query, { id: payment.id }, other.token))).toBe('FORBIDDEN');
+    expect(errorCode(await gql(query, { id: payment.id }, other.token))).toBe(
+      'RECURRING_PAYMENT_NOT_FOUND'
+    );
     expect(errorCode(await gql(query, { id: 'nope' }, owner.token))).toBe(
       'RECURRING_PAYMENT_NOT_FOUND'
     );

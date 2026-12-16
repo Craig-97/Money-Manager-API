@@ -133,3 +133,31 @@ describe("records can't be added to another user's budget", () => {
     expect(await count('RecurringPayment', { budget: owner.budgetId })).toBe(0);
   });
 });
+
+describe('ids that are not yours', () => {
+  const UPDATE = `mutation ($id: ID!, $input: UpdateOneOffPaymentInput!) {
+    updateOneOffPayment(id: $id, input: $input) { success }
+  }`;
+
+  it('get the same answer as ids that do not exist', async () => {
+    const payment = await mongoose.model('OneOffPayment').create({
+      name: 'Private',
+      amount: 10,
+      dueDate: new Date('2030-06-15'),
+      type: 'EXPENSE',
+      category: 'GROCERIES',
+      budget: owner.budgetId
+    });
+    const missing = new mongoose.Types.ObjectId().toString();
+
+    const theirs = await asOther(UPDATE, { id: payment.id, input: { amount: 1 } });
+    const nothing = await asOther(UPDATE, { id: missing, input: { amount: 1 } });
+
+    expect(errorCode(theirs)).toBe('PAYMENT_NOT_FOUND');
+    expect(errorCode(nothing)).toBe('PAYMENT_NOT_FOUND');
+    expect(theirs.errors[0].message.replace(payment.id, 'ID')).toBe(
+      nothing.errors[0].message.replace(missing, 'ID')
+    );
+    expect(await count('OneOffPayment', { budget: owner.budgetId, amount: 10 })).toBe(1);
+  });
+});
