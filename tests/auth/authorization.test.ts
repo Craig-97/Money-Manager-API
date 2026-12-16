@@ -155,8 +155,8 @@ describe('ids that are not yours', () => {
 
     expect(errorCode(theirs)).toBe('PAYMENT_NOT_FOUND');
     expect(errorCode(nothing)).toBe('PAYMENT_NOT_FOUND');
-    expect(theirs.errors[0].message.replace(payment.id, 'ID')).toBe(
-      nothing.errors[0].message.replace(missing, 'ID')
+    expect(theirs.errors?.[0]?.message?.replace(payment.id, 'ID')).toBe(
+      nothing.errors?.[0]?.message?.replace(missing, 'ID')
     );
     expect(await count('OneOffPayment', { budget: owner.budgetId, amount: 10 })).toBe(1);
   });

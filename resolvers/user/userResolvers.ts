@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
+import { hash as hashPassword, verify as verifyPassword } from '@node-rs/bcrypt';
 import jwt from 'jsonwebtoken';
 import { ThemePreference } from '../../constants/user/themePreference';
 import { checkAuth } from '../../middleware/isAuth';
@@ -139,7 +139,7 @@ export const PASSWORD_HASH_COST = 12;
 // rejection at startup; a failed attempt is dropped so the next sign in tries again.
 let dummyHash: Promise<string> | undefined;
 export const dummyPasswordHash = () => {
-  dummyHash ??= bcrypt.hash('not-a-real-password', PASSWORD_HASH_COST).catch(error => {
+  dummyHash ??= hashPassword('not-a-real-password', { cost: PASSWORD_HASH_COST }).catch(error => {
     dummyHash = undefined;
     throw error;
   });
@@ -153,12 +153,12 @@ const login = async (
 ) => {
   const user = await findUserByEmail(email);
   if (!user) {
-    await bcrypt.compare(password, await dummyPasswordHash());
+    await verifyPassword(password, await dummyPasswordHash());
     authLog.warn({ event: 'login_failed', reason: 'unknown_email', ip: req.ip }, 'Sign in failed');
     // The same error as a wrong password, so sign in can't be used to find out who has an account
     throw INVALID_LOGIN();
   }
-  const isEqual = await bcrypt.compare(password, user.password);
+  const isEqual = await verifyPassword(password, user.password);
   if (!isEqual) {
     authLog.warn(
       { event: 'login_failed', reason: 'wrong_password', userId: user.id, ip: req.ip },
@@ -202,7 +202,7 @@ const createUser = async (user: RegisterInput) => {
   if (existingUser) {
     throw USER_EXISTS();
   }
-  const hashedPassword = await bcrypt.hash(user.password, PASSWORD_HASH_COST);
+  const hashedPassword = await hashPassword(user.password, { cost: PASSWORD_HASH_COST });
 
   const createdUser = new User({
     firstName: user.firstName,
@@ -263,7 +263,7 @@ const resetPassword = async (
   req: Request
 ) => {
   validatePassword(password);
-  const hashedPassword = await bcrypt.hash(password, PASSWORD_HASH_COST);
+  const hashedPassword = await hashPassword(password, { cost: PASSWORD_HASH_COST });
 
   // Clearing the token is what claims it: the match and the write are one step, so of two requests
   // with the same link only one finds a user
@@ -293,7 +293,7 @@ const confirmPassword = async (user: UserDocument, currentPassword?: string | nu
   if (!currentPassword) {
     throw CURRENT_PASSWORD_REQUIRED();
   }
-  if (!(await bcrypt.compare(currentPassword, user.password))) {
+  if (!(await verifyPassword(currentPassword, user.password))) {
     throw INVALID_CREDENTIALS();
   }
 };
@@ -354,13 +354,13 @@ const changePassword = async (
   checkAuth(req);
   const user = await getUser(req.userId as string);
 
-  const isEqual = await bcrypt.compare(currentPassword, user.password);
+  const isEqual = await verifyPassword(currentPassword, user.password);
   if (!isEqual) {
     throw INVALID_CREDENTIALS();
   }
   validatePassword(newPassword);
 
-  user.password = await bcrypt.hash(newPassword, PASSWORD_HASH_COST);
+  user.password = await hashPassword(newPassword, { cost: PASSWORD_HASH_COST });
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.increment();
   await user.save();
