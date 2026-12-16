@@ -1,10 +1,10 @@
 import { z } from 'zod';
+import { normalizeEmail } from '../../helpers/emailHelpers';
 
 export const email = z
   .string()
-  .trim()
-  .max(254, 'Email is too long')
-  .email('Enter a valid email address');
+  .transform(normalizeEmail)
+  .pipe(z.string().max(254, 'Email is too long').email('Enter a valid email address'));
 
 export const personName = z
   .string()

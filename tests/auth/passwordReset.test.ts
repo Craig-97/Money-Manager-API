@@ -6,7 +6,8 @@ import {
   clearDatabase,
   gql,
   errorCode,
-  createUserWithBudget
+  createUserWithBudget,
+  waitFor
 } from '../helpers';
 
 beforeAll(setupTestApp);
@@ -27,7 +28,9 @@ const LOGIN = `mutation ($email: String!, $password: String!) {
 
 // Requests a reset and returns the token from the link in the sent email
 const requestToken = async (email: string) => {
+  const sent = sendEmail.mock.calls.length;
   await gql(REQUEST, { email });
+  await waitFor(() => sendEmail.mock.calls.length > sent);
   const { text } = sendEmail.mock.calls.at(-1)![0];
   return text.match(/reset-password\?token=([a-f0-9]+)/)![1];
 };
@@ -38,7 +41,7 @@ describe('requestPasswordReset', () => {
     const body = await gql(REQUEST, { email });
     expect(body.errors).toBeUndefined();
     expect(body.data.requestPasswordReset.success).toBe(true);
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => sendEmail.mock.calls.length === 1);
     expect(sendEmail.mock.calls[0][0]).toMatchObject({
       to: email,
       subject: 'Reset your Money Manager password',
@@ -50,7 +53,34 @@ describe('requestPasswordReset', () => {
     const body = await gql(REQUEST, { email: 'nobody@example.com' });
     expect(body.errors).toBeUndefined();
     expect(body.data.requestPasswordReset.success).toBe(true);
+    // Sending happens after the reply, so give it the chance to wrongly happen
+    await new Promise(resolve => setTimeout(resolve, 100));
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('answers the same for a known and an unknown email', async () => {
+    const { email } = await createUserWithBudget({ withBudget: false });
+    const known = await gql(REQUEST, { email });
+    const unknown = await gql(REQUEST, { email: 'nobody@example.com' });
+    expect(known).toEqual(unknown);
+  });
+
+  it('answers the same when the email fails to send', async () => {
+    const { email } = await createUserWithBudget({ withBudget: false });
+    sendEmail.mockRejectedValueOnce(new Error('mail is down'));
+    const failing = await gql(REQUEST, { email });
+    await waitFor(() => sendEmail.mock.calls.length === 1);
+    const unknown = await gql(REQUEST, { email: 'nobody@example.com' });
+    expect(failing).toEqual(unknown);
+  });
+
+  it("doesn't wait for the email to send", async () => {
+    const { email } = await createUserWithBudget({ withBudget: false });
+    let finish!: () => void;
+    sendEmail.mockReturnValueOnce(new Promise<void>(resolve => (finish = resolve)));
+    const body = await gql(REQUEST, { email });
+    expect(body.data.requestPasswordReset.success).toBe(true);
+    finish();
   });
 
   it('stores only a hash of the token', async () => {
@@ -96,6 +126,30 @@ describe('resetPassword', () => {
     expect(errorCode(await gql(RESET, { token, password: 'Another1pass' }))).toBe(
       'PASSWORD_RESET_TOKEN_INVALID'
     );
+  });
+
+  it('lets only one of two simultaneous requests use a link', async () => {
+    const { email, user } = await createUserWithBudget({ withBudget: false });
+    const token = await requestToken(email);
+
+    const [first, second] = await Promise.all([
+      gql(RESET, { token, password: 'FirstPassword1' }),
+      gql(RESET, { token, password: 'SecondPassword1' })
+    ]);
+
+    const results = [first, second];
+    const winners = results.filter(body => body.errors === undefined);
+    const losers = results.filter(body => body.errors !== undefined);
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(1);
+    expect(errorCode(losers[0])).toBe('PASSWORD_RESET_TOKEN_INVALID');
+
+    // Only the winner's password was set, and only one session was started
+    const winnerPassword = results[0] === winners[0] ? 'FirstPassword1' : 'SecondPassword1';
+    expect((await gql(LOGIN, { email, password: winnerPassword })).errors).toBeUndefined();
+    const stored = await mongoose.model('User').findById(user.id);
+    expect(stored.tokenVersion).toBe(1);
+    expect(stored.passwordResetTokenHash).toBeUndefined();
   });
 
   it('rejects an expired link', async () => {

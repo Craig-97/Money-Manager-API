@@ -38,8 +38,12 @@ export default tseslint.config(
     }
   },
   {
-    // Tests reach into loosely typed GraphQL responses
+    // Tests reach into loosely typed GraphQL responses, and jest.mock factories have to require()
+    // what they mock, as they run before the file's imports
     files: ['tests/**/*.ts'],
-    rules: { '@typescript-eslint/no-explicit-any': 'off' }
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-require-imports': 'off'
+    }
   }
 );

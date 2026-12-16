@@ -85,6 +85,3 @@ jobs:
           node-version-file: .nvmrc
       - name: Audit production dependencies
         run: npm audit --omit=dev
-        # Reports without failing the check while known vulnerabilities are fixed.
-        # Remove this line once the chore/security-updates PR merges.
-        continue-on-error: true

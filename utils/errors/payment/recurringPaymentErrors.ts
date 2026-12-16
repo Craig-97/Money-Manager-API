@@ -30,3 +30,12 @@ export const OVERPAYMENT_TOO_LARGE = () =>
   new GraphQLError("That's more than is left to pay", {
     extensions: { code: 'BAD_USER_INPUT', field: 'amount' }
   });
+
+// The app asked to pay a date after the payment's next one: what it showed is out of date
+export const PAYMENT_DATE_CHANGED = () =>
+  new GraphQLError(
+    "This payment's dates have changed since you opened it. Refresh and try again.",
+    {
+      extensions: { code: 'PAYMENT_DATE_CHANGED' }
+    }
+  );
