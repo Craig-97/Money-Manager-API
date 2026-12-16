@@ -17,7 +17,7 @@ beforeEach(clearDatabase);
 const LOGIN = `mutation ($email: String!, $password: String!) {
   login(email: $email, password: $password) { token user { id email } }
 }`;
-const REFRESH = `mutation { refreshSession { token user { id email } } }`;
+const REFRESH = `mutation { refreshSession { token tokenExpiration user { id email } } }`;
 const LOGOUT = `mutation { logout { success } }`;
 const LOGOUT_EVERYWHERE = `mutation { logoutEverywhere { success } }`;
 const CHANGE_PASSWORD = `mutation ($current: String!, $next: String!) {
@@ -65,6 +65,7 @@ describe('refreshSession', () => {
     expect(res.body.errors).toBeUndefined();
     expect(res.body.data.refreshSession.user.email).toBe(email);
     expect(res.body.data.refreshSession.token).toEqual(expect.any(String));
+    expect(res.body.data.refreshSession.tokenExpiration).toBe(0.25);
     const next = refreshCookieFrom(res);
     expect(next).toBeDefined();
     expect(next).not.toBe(cookie);
