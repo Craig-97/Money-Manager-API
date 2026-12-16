@@ -11,7 +11,11 @@ export interface User {
   passwordResetTokenHash?: string;
   passwordResetExpires?: Date;
   // One per signed-in device; only a hash of the token held in that device's cookie is stored
-  refreshTokens?: { hash: string; expires: Date }[];
+  // family is shared by every token handed out on one device's session since it signed in
+  refreshTokens?: { hash: string; expires: Date; family?: string }[];
+  // Tokens already used, kept until they would have expired so a repeat is recognised: shortly after
+  // use it's let through, later it means a copy is in use and the session is ended
+  spentRefreshTokens?: { hash: string; family: string; usedAt: Date; expires: Date }[];
   // Access tokens carry the version they were issued under. Raising it cancels every token already
   // issued, which is how signing out everywhere takes effect straight away.
   tokenVersion?: number;
@@ -46,6 +50,19 @@ const UserSchema = new Schema<User>({
       {
         _id: false,
         hash: { type: String, required: true },
+        expires: { type: Date, required: true },
+        family: String
+      }
+    ],
+    default: []
+  },
+  spentRefreshTokens: {
+    type: [
+      {
+        _id: false,
+        hash: { type: String, required: true },
+        family: { type: String, required: true },
+        usedAt: { type: Date, required: true },
         expires: { type: Date, required: true }
       }
     ],
@@ -64,6 +81,7 @@ UserSchema.index({ email: 1 }, { unique: true }); // Stops the same exact email 
 UserSchema.index({ email: 1 }, { name: 'email_ci', collation: { locale: 'en', strength: 2 } });
 UserSchema.index({ passwordResetTokenHash: 1 }, { sparse: true }); // For looking up a reset link's user
 UserSchema.index({ 'refreshTokens.hash': 1 }); // For looking up the user a refresh cookie belongs to
+UserSchema.index({ 'spentRefreshTokens.hash': 1 }); // And the user a used one belonged to
 
 // Create and export the model using the schema
 export const User = mongoose.model<User>('User', UserSchema);

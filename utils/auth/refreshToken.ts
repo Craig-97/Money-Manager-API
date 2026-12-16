@@ -7,9 +7,20 @@ const REFRESH_COOKIE = 'mm_refresh';
 const REFRESH_TOKEN_DAYS = 30;
 // A person signed in on more devices than this loses the one that was signed in longest ago
 export const MAX_REFRESH_TOKENS = 10;
+// How long a used refresh token can be presented again without it counting as theft: long enough for
+// two tabs refreshing together or a reply that was lost and retried
+export const REFRESH_GRACE_MS = 10 * 1000;
 
-export const createRefreshToken = () => {
-  const token = crypto.randomBytes(48).toString('hex');
+// A new sign-in gets a random token. A refresh passes the hash of the token it replaces, and gets a
+// token worked out from it, so the same used token always leads to the same replacement and a
+// repeat within the grace period can be given the cookie the first use set, not a second session.
+export const createRefreshToken = (replacing?: string) => {
+  const token = replacing
+    ? crypto
+        .createHmac('sha256', process.env.JWT_KEY as string)
+        .update(`refresh:${replacing}`)
+        .digest('hex')
+    : crypto.randomBytes(48).toString('hex');
   return {
     token,
     hash: hashToken(token),

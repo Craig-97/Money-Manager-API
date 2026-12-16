@@ -23,3 +23,10 @@ export const PASSWORD_RESET_TOKEN_INVALID = () =>
   new GraphQLError('This password reset link is invalid or has expired', {
     extensions: { code: 'PASSWORD_RESET_TOKEN_INVALID' }
   });
+
+// Sent when an older open tab, which doesn't know about the password prompt, tries to change the
+// email or delete the account
+export const CURRENT_PASSWORD_REQUIRED = () =>
+  new GraphQLError('Enter your current password to do this. Refresh the page and try again', {
+    extensions: { code: 'CURRENT_PASSWORD_REQUIRED' }
+  });

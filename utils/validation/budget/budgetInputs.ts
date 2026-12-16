@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { addDays, fromIsoDay, ukDay } from '../../dates/recurrence';
 import { LeftOverOutcome } from '../../../constants/payday/leftOverOutcome';
 import { NonWorkingDay } from '../../../constants/payment/nonWorkingDay';
 import { accountName, newAccount } from '../account';
@@ -37,7 +38,19 @@ export const paydayCycle = z.looseObject({
   leftOver: z.array(z.looseObject({ outcome: z.enum(LeftOverOutcome) }))
 });
 
-export const skipRecurring = z.looseObject({ until: isoDay.nullish() });
+// Skipping up to `until` is for the rest of a pay cycle, so it's the next payday. With yearly pay
+// that's up to a year away, and the app lets it be moved later, up to the payday after: two years,
+// with a month to spare.
+export const SKIP_UNTIL_MAX_DAYS = 2 * 366 + 31;
+
+export const skipRecurring = z.looseObject({
+  until: isoDay
+    .refine(
+      until => fromIsoDay(until) <= addDays(ukDay(), SKIP_UNTIL_MAX_DAYS),
+      'Payments can only be skipped up to two years ahead'
+    )
+    .nullish()
+});
 
 // Paying extra off a debt, on top of its usual payments
 export const debtOverpayment = z.looseObject({
