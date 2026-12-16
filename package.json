@@ -10,11 +10,12 @@
     "build": "tsc -p tsconfig.build.json",
     "start:prod": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "node tools/lint/node_modules/eslint/bin/eslint.js .",
     "format": "prettier --write \"**/*.ts\" \"!dist/**\"",
     "test": "jest",
     "db:copy": "tsx scripts/copyLiveToDev.ts",
-    "db:emails": "tsx scripts/normalizeEmails.ts"
+    "db:emails": "tsx scripts/normalizeEmails.ts",
+    "lint:install": "npm ci --prefix tools/lint"
   },
   "keywords": [],
   "author": "",
@@ -40,7 +41,6 @@
     "@babel/core": "^8.0.6",
     "@babel/preset-env": "^8.0.6",
     "@babel/preset-typescript": "^8.0.1",
-    "@eslint/js": "^10.0.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
@@ -48,15 +48,12 @@
     "@types/node": "^24.19.0",
     "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^7.2.1",
-    "eslint": "^10.17.0",
-    "globals": "^17.15.0",
     "jest": "^30.5.2",
     "mongodb-memory-server": "^11.3.0",
     "nodemon": "^3.1.14",
     "prettier": "^3.9.9",
     "supertest": "^7.3.0",
     "tsx": "^4.23.16",
-    "typescript": "~6.0.2",
-    "typescript-eslint": "^8.76.0"
+    "typescript": "^7.0.2"
   }
 }

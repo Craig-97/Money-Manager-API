@@ -27,8 +27,14 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/lint/package-lock.json
       - id: install
-        run: npm ci
+        # ESLint has its own packages in tools/lint, with the TypeScript 6 it needs
+        run: |
+          npm ci
+          npm ci --prefix tools/lint
       - name: Type check
         run: npx tsc --noEmit
       - name: Lint

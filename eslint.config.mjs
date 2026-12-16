@@ -1,9 +1,18 @@
-import js from '@eslint/js';
-import globals from 'globals';
-import tseslint from 'typescript-eslint';
+import { createRequire } from 'node:module';
+
+/*
+ * ESLint and its packages live in tools/lint (npm run lint:install), not in this package. The API
+ * is on TypeScript 7, which has no JavaScript API yet, and typescript-eslint's type-aware rules
+ * need one, so tools/lint has its own TypeScript 6 copy for the linter alone. Move these back here
+ * as soon as typescript-eslint supports TypeScript 7: see tools/lint/README.md.
+ */
+const require = createRequire(new URL('./tools/lint/package.json', import.meta.url));
+const js = require('@eslint/js');
+const globals = require('globals');
+const tseslint = require('typescript-eslint');
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/*.js', '**/*.mjs'] },
+  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'tools/**', '**/*.js', '**/*.mjs'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
