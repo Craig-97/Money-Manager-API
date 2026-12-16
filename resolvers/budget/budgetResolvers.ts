@@ -90,6 +90,7 @@ import {
 } from '../account/accountResolvers';
 import { recordOpeningBalance } from '../account/accountRecordResolvers';
 import {
+  checkLatestDebtChange,
   latestOpenRecords,
   recordBalanceSet,
   snapshotOf,
@@ -305,13 +306,23 @@ const startPaydayCycle = async (
     }
 
     // Done with once the cycle has ended. Anything already dealt with from payday on belongs to
-    // the new cycle, so it stays open and can still be undone.
+    // the new cycle, so it stays open and can still be undone. A date counts by the day it goes
+    // out, as everywhere else here: a weekend date that goes out on payday is in the new cycle.
+    const moveFor = new Map(payments.map(payment => [payment.id, moveOf(payment, moves)]));
+    const open = await PaymentRecord.find({ budget: budgetId, open: true })
+      .select({ dates: 1, recurringPayment: 1 })
+      .session(session);
+    const finished = open
+      .filter(
+        record =>
+          !record.dates.some(date => {
+            const move = record.recurringPayment && moveFor.get(String(record.recurringPayment));
+            return (move ? goesOutOn(date, move) : date) >= cycleStart;
+          })
+      )
+      .map(record => record._id);
     await PaymentRecord.updateMany(
-      {
-        budget: budgetId,
-        open: true,
-        dates: { $not: { $elemMatch: { $gte: cycleStart } } }
-      },
+      { _id: { $in: finished } },
       { $set: { open: false } },
       { session }
     );
@@ -680,6 +691,7 @@ const markPaymentsUnpaid = async (
       );
       const latest = latestOf.get(payment.id);
       if (!latest) return null;
+      if (payment.debt && latest.debt) await checkLatestDebtChange(latest, writes.session);
       writes.remove(latest);
       payment.nextDueDate = latest.dates[0];
       if (payment.debt && latest.debt) {
@@ -818,6 +830,8 @@ const undoDebtOverpayment = async (
       if (removed.deletedCount !== 1) {
         throw PAYMENT_RECORD_NOT_FOUND(recordId);
       }
+      // Nothing else is allowed to have changed the debt since, or this is rolled back
+      if (record.debt) await checkLatestDebtChange(record, writes.session);
       if (payment.debt && record.debt) {
         // Interest so far was on the balance without it
         accrueDebt(payment);
