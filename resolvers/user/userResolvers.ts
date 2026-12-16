@@ -25,6 +25,7 @@ import {
   PASSWORD_RESET_TOKEN_INVALID,
   REFRESH_TOKEN_INVALID,
   MAX_REFRESH_TOKENS,
+  REFRESH_GRACE_MS,
   createRefreshToken,
   hashToken,
   readRefreshCookie,
@@ -54,7 +55,7 @@ const createAccessToken = (user: UserDocument) =>
 // Written on its own rather than through user.save(), which would clash with the session pushed
 // by startSession
 const signOutEverywhere = (user: UserDocument) =>
-  User.updateOne({ _id: user._id }, { $set: { refreshTokens: [] } });
+  User.updateOne({ _id: user._id }, { $set: { refreshTokens: [], spentRefreshTokens: [] } });
 
 // Ends every other device's session but keeps this one: the refresh token in this request's cookie
 const signOutOtherDevices = (user: UserDocument, req: Request) => {
@@ -69,23 +70,57 @@ const signOutOtherDevices = (user: UserDocument, req: Request) => {
 
 // Starts a session on this device: a short-lived access token for the client to hold in memory, and
 // a long-lived refresh token that only ever lives in an httpOnly cookie
-const startSession = async (user: UserDocument, req: Request) => {
-  const refresh = createRefreshToken();
-  await User.updateOne(
-    { _id: user._id },
+const startSession = async (
+  user: UserDocument,
+  req: Request,
+  // Set when this continues an existing session; a new sign-in starts its own family
+  continuing?: { family: string; keepHash: string }
+) => {
+  const refresh = createRefreshToken(continuing?.keepHash);
+  const family = continuing?.family ?? refresh.hash;
+  const { matchedCount } = await User.updateOne(
+    {
+      _id: user._id,
+      // The used token this continues must still be on record. If the session was ended in the
+      // meantime (signed out, or the token reused) it isn't, and no new token is stored.
+      ...(continuing && { 'spentRefreshTokens.hash': continuing.keepHash })
+    },
     {
       $push: {
         refreshTokens: {
-          $each: [{ hash: refresh.hash, expires: refresh.expires }],
+          $each: [{ hash: refresh.hash, expires: refresh.expires, family }],
           $slice: -MAX_REFRESH_TOKENS
         }
-      }
+      },
+      $pull: { spentRefreshTokens: { expires: { $lt: new Date() } } }
     }
   );
+  if (!matchedCount) {
+    clearRefreshCookie(req.res as Response);
+    throw REFRESH_TOKEN_INVALID();
+  }
   setRefreshCookie(req.res as Response, refresh.token);
 
   return { user, token: createAccessToken(user), tokenExpiration: 1 };
 };
+
+// Ends one device's session: its live token and every used one, so none can be presented again
+const endSessionFamily = (userId: unknown, family: string) =>
+  User.updateOne(
+    { _id: userId },
+    {
+      $pull: {
+        refreshTokens: { $or: [{ family }, { hash: family }] },
+        spentRefreshTokens: { family }
+      }
+    }
+  );
+
+// How long a repeat waits for the first request to finish storing its new token
+const REPEAT_RETRIES = 5;
+const REPEAT_RETRY_MS = 100;
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 const getUser = async (id: string) => {
   const user = await User.findById(id);
@@ -297,8 +332,10 @@ const changePassword = async (
   return { user, success: true };
 };
 
-// Swaps the refresh cookie for a new access token and a new cookie. Each refresh token works once,
-// so a copied one stops working as soon as the real device has used it.
+// Swaps the refresh cookie for a new access token and a new cookie. A refresh token works once, so a
+// copied one stops working as soon as the real device has used it. The exception is a few seconds
+// after use: two tabs refreshing together, or a retry after a lost reply, are answered with what the
+// first use got rather than signed out. A used token presented after that ends the whole session.
 const refreshSession = async (_: unknown, _1: unknown, req: Request) => {
   const token = readRefreshCookie(req);
   if (!token) {
@@ -310,29 +347,111 @@ const refreshSession = async (_: unknown, _1: unknown, req: Request) => {
   }
 
   const hash = hashToken(token);
-  // Taking the token off the user is what claims it, so two requests can't both use it
-  const user = await User.findOneAndUpdate(
-    { refreshTokens: { $elemMatch: { hash, expires: { $gt: new Date() } } } },
-    { $pull: { refreshTokens: { hash } } }
+  const now = new Date();
+  // Moving the token from live to used in one step is what claims it, so two requests can't both
+  // take the normal path and a repeat always finds it in one place or the other
+  const claimed = await User.findOneAndUpdate(
+    { refreshTokens: { $elemMatch: { hash, expires: { $gt: now } } } },
+    [
+      {
+        $set: {
+          claim: {
+            $first: { $filter: { input: '$refreshTokens', cond: { $eq: ['$$this.hash', hash] } } }
+          }
+        }
+      },
+      {
+        $set: {
+          spentRefreshTokens: {
+            $concatArrays: [
+              { $ifNull: ['$spentRefreshTokens', []] },
+              [
+                {
+                  hash,
+                  family: { $ifNull: ['$claim.family', hash] },
+                  usedAt: now,
+                  expires: '$claim.expires'
+                }
+              ]
+            ]
+          },
+          refreshTokens: {
+            $filter: { input: '$refreshTokens', cond: { $ne: ['$$this.hash', hash] } }
+          }
+        }
+      },
+      { $unset: 'claim' }
+    ],
+    { updatePipeline: true }
   );
-  if (!user) {
-    // Used already, expired, or signed out. A used one turning up again can mean a copied cookie
+  if (claimed) {
+    const entry = claimed.refreshTokens?.find(t => t.hash === hash);
+    return startSession(claimed, req, { family: entry?.family ?? hash, keepHash: hash });
+  }
+
+  let user = await User.findOne({
+    spentRefreshTokens: { $elemMatch: { hash, expires: { $gt: now } } }
+  });
+  const used = user?.spentRefreshTokens?.find(t => t.hash === hash);
+  if (user && used) {
+    if (now.getTime() - used.usedAt.getTime() <= REFRESH_GRACE_MS) {
+      return answerRepeat(user, hash, req);
+    }
+    // Used, and not recently: a copy of the cookie is in use somewhere, so end this session
+    await endSessionFamily(user._id, used.family);
     authLog.warn(
-      { event: 'refresh_rejected', reason: 'unknown_token', ip: req.ip },
-      'Session refresh rejected'
+      { event: 'refresh_reuse', userId: user.id, ip: req.ip },
+      'Used refresh token presented again, session ended'
     );
     clearRefreshCookie(req.res as Response);
     throw REFRESH_TOKEN_INVALID();
   }
 
-  return startSession(user, req);
+  // Expired, signed out, or never issued
+  authLog.warn(
+    { event: 'refresh_rejected', reason: 'unknown_token', ip: req.ip },
+    'Session refresh rejected'
+  );
+  clearRefreshCookie(req.res as Response);
+  throw REFRESH_TOKEN_INVALID();
+};
+
+// A used token presented again within the grace period gets a new access token and the cookie its
+// first use set, so no second session is made. That cookie is only set again while it's still
+// unused, so an answer arriving late can't put an older one over a newer one. Without it on record
+// (the first request died, or is still finishing) the request is refused but the cookie is left.
+const answerRepeat = async (first: UserDocument, hash: string, req: Request) => {
+  const next = createRefreshToken(hash);
+  let user: UserDocument | null = first;
+  for (let attempt = 0; user; attempt++) {
+    if (user.refreshTokens?.some(t => t.hash === next.hash)) {
+      setRefreshCookie(req.res as Response, next.token);
+      return { user, token: createAccessToken(user), tokenExpiration: 1 };
+    }
+    if (user.spentRefreshTokens?.some(t => t.hash === next.hash)) {
+      // Already used since, so the browser has a newer cookie than this one
+      return { user, token: createAccessToken(user), tokenExpiration: 1 };
+    }
+    if (attempt >= REPEAT_RETRIES) break;
+    await wait(REPEAT_RETRY_MS);
+    user = await User.findById(first._id);
+  }
+  throw REFRESH_TOKEN_INVALID();
 };
 
 const logout = async (_: unknown, _1: unknown, req: Request) => {
   const token = readRefreshCookie(req);
   if (token) {
     const hash = hashToken(token);
-    await User.updateOne({ 'refreshTokens.hash': hash }, { $pull: { refreshTokens: { hash } } });
+    // The whole session, so a token used moments ago can't carry on for the grace period
+    const user = await User.findOne({
+      $or: [{ 'refreshTokens.hash': hash }, { 'spentRefreshTokens.hash': hash }]
+    });
+    const family =
+      user?.refreshTokens?.find(t => t.hash === hash)?.family ??
+      user?.spentRefreshTokens?.find(t => t.hash === hash)?.family ??
+      hash;
+    if (user) await endSessionFamily(user._id, family);
   }
   clearRefreshCookie(req.res as Response);
   return { success: true };
@@ -343,7 +462,7 @@ const logoutEverywhere = async (_: unknown, _1: unknown, req: Request) => {
   checkAuth(req);
   await User.updateOne(
     { _id: req.userId },
-    { $set: { refreshTokens: [] }, $inc: { tokenVersion: 1 } }
+    { $set: { refreshTokens: [], spentRefreshTokens: [] }, $inc: { tokenVersion: 1 } }
   );
   clearRefreshCookie(req.res as Response);
   authLog.info(
