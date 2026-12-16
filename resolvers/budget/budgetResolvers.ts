@@ -82,7 +82,7 @@ import {
   accountsOf,
   checkPaymentAccounts,
   recordPaymentAccounts,
-  countedBalance,
+  countedTotal,
   paidIntoAccountOf,
   setBalance,
   setBalances,
@@ -101,22 +101,13 @@ import {
 const findBudget = async (_: unknown, { id }: { id?: string | null }, req: Request) => {
   checkAuth(req);
 
-  let budgetId = id;
-  if (budgetId) {
-    await checkBudgetAccess(budgetId, req);
-  } else {
-    const user = await User.findById(req.userId);
-    if (!user) {
-      throw USER_NOT_FOUND(req.userId);
-    }
-    // Setup isn't finished until the user has a budget
-    if (!user.budget) {
-      throw BUDGET_NOT_LINKED();
-    }
-    budgetId = String(user.budget);
+  // The access check returns the budget it found; the user's own was read with the token
+  if (id) return checkBudgetAccess(id, req);
+  // Setup isn't finished until the user has a budget
+  if (!req.userBudgetId) {
+    throw BUDGET_NOT_LINKED();
   }
-
-  return budgetOrThrow(budgetId);
+  return budgetOrThrow(req.userBudgetId);
 };
 
 // A new budget for the signed-in user, with any payments and payday set up alongside it
@@ -236,14 +227,12 @@ const updateBudget = async (
   req: Request
 ) => {
   checkAuth(req);
-  await checkBudgetAccess(id, req);
+  const budget = await checkBudgetAccess(id, req);
 
   const { monthlyIncome, nonWorkingDay } = parseInput(budgetInput, input);
   if (monthlyIncome === undefined && !nonWorkingDay) {
     throw BUDGET_UPDATE_FAILED();
   }
-
-  const budget = await budgetOrThrow(id);
 
   if (monthlyIncome !== undefined) budget.monthlyIncome = monthlyIncome;
   // Applies straight away: the dates still to go out move, while records keep the dates they had
@@ -769,19 +758,22 @@ const logDebtOverpayment = async (
   const { budgetId, recurringPaymentId, amount } = parseInput(debtOverpayment, input);
   await checkBudgetAccess(budgetId, req);
 
-  return changeRecurringPayments(budgetId, [recurringPaymentId], async (payment, writes) => {
-    if (!payment.debt) {
-      throw DEBT_NOT_TRACKED(recurringPaymentId);
-    }
-    if (amount > payment.debt.balance) {
-      throw OVERPAYMENT_TOO_LARGE();
-    }
-    // Interest so far was on the balance before
-    accrueDebt(payment);
-    payment.debt.balance = roundPence(payment.debt.balance - amount);
-    const account = writes.accountFor(payment.account);
-    writes.add(
-      new PaymentRecord({
+  let recordId: string | undefined;
+  const result = await changeRecurringPayments(
+    budgetId,
+    [recurringPaymentId],
+    async (payment, writes) => {
+      if (!payment.debt) {
+        throw DEBT_NOT_TRACKED(recurringPaymentId);
+      }
+      if (amount > payment.debt.balance) {
+        throw OVERPAYMENT_TOO_LARGE();
+      }
+      // Interest so far was on the balance before
+      accrueDebt(payment);
+      payment.debt.balance = roundPence(payment.debt.balance - amount);
+      const account = writes.accountFor(payment.account);
+      const record = new PaymentRecord({
         budget: payment.budget,
         recurringPayment: payment._id,
         payment: snapshotOf(payment),
@@ -790,10 +782,13 @@ const logDebtOverpayment = async (
         balanceChange: -amount,
         account,
         debt: { interest: 0, reduction: amount, balanceAfter: payment.debt.balance }
-      })
-    );
-    return { amount: -amount, account };
-  });
+      });
+      writes.add(record);
+      recordId = String(record._id);
+      return { amount: -amount, account };
+    }
+  );
+  return { ...result, recordId };
 };
 
 // Takes back an overpayment from this cycle: the record goes, and the amount goes back on the debt
@@ -844,12 +839,23 @@ const undoDebtOverpayment = async (
 
 const byAmount = { amount: 1 } as const;
 
+// The accounts are read once for a budget in a response, for both `accounts` and `bankBalance`
+const accountReads = new WeakMap<BudgetDocument, ReturnType<typeof accountsOf>>();
+const accountsOfBudget = (budget: BudgetDocument) => {
+  let read = accountReads.get(budget);
+  if (!read) {
+    read = accountsOf(budget._id);
+    accountReads.set(budget, read);
+  }
+  return read;
+};
+
 // What's on a budget is only loaded when a query asks for it. Each returns exec()'s promise
 // rather than the query itself: Apollo calls then() more than once, and a query runs on each call.
 const budgetFields = {
   user: (budget: BudgetDocument) => User.findById(budget.user).exec(),
-  accounts: (budget: BudgetDocument) => accountsOf(budget._id),
-  bankBalance: (budget: BudgetDocument) => countedBalance(budget._id),
+  accounts: (budget: BudgetDocument) => accountsOfBudget(budget),
+  bankBalance: async (budget: BudgetDocument) => countedTotal(await accountsOfBudget(budget)),
   oneOffPayments: (budget: BudgetDocument) =>
     OneOffPayment.find({ budget: budget._id }).sort(byAmount).exec(),
   // With this cycle's pays and skips loaded in one go, for their thisCycle field

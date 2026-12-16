@@ -574,6 +574,31 @@ describe('undoing a payment', () => {
 });
 
 describe('logDebtOverpayment', () => {
+  it('returns the id of the record it made, which takes it back', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+
+    const body = await gql(
+      `mutation ($input: LogDebtOverpaymentInput!) {
+        logDebtOverpayment(input: $input) { recordId }
+      }`,
+      { input: { budgetId, recurringPaymentId: payment.id, amount: 200 } },
+      token
+    );
+    const { recordId } = body.data.logDebtOverpayment;
+    expect(recordId).toEqual(expect.any(String));
+
+    const undone = await gql(
+      `mutation ($input: UndoDebtOverpaymentInput!) {
+        undoDebtOverpayment(input: $input) { budget { bankBalance } }
+      }`,
+      { input: { budgetId, recordId } },
+      token
+    );
+    expect(undone.errors).toBeUndefined();
+    expect(undone.data.undoDebtOverpayment.budget.bankBalance).toBe(1000);
+  });
+
   it('takes it off the debt and off the bank balance', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const payment = created(await makePayment(token, budgetId, { debt: card }));

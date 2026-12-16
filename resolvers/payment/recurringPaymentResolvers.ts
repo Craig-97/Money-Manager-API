@@ -218,13 +218,17 @@ const batchDeleteRecurringPayments = async (_: unknown, args: { ids: string[] },
       throw RECURRING_PAYMENT_DELETE_FAILED();
     }
     // Notes about it stay, no longer linked; one that followed its dates keeps the next one, once.
+    // Each query names the budget so it uses the notes' budget index rather than reading every note
     for (const payment of payments) {
       await Note.updateMany(
-        { payment: payment._id, repeat: NoteRepeat.WITH_PAYMENT },
+        { budget: payment.budget, payment: payment._id, repeat: NoteRepeat.WITH_PAYMENT },
         { $set: { repeat: NoteRepeat.NONE, date: payment.nextDueDate ?? null } }
       ).session(session);
     }
-    await Note.updateMany({ payment: { $in: ids } }, { $set: { payment: null } }).session(session);
+    await Note.updateMany(
+      { budget: { $in: payments.map(payment => payment.budget) }, payment: { $in: ids } },
+      { $set: { payment: null } }
+    ).session(session);
 
     return { success: true, deletedCount: ids.length, ids };
   });

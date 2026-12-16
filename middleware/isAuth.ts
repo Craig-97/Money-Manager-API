@@ -38,8 +38,9 @@ export const isAuth = async (req: Request, _: Response, next: NextFunction) => {
   }
 
   const userId = (decodedToken as jwt.JwtPayload).userId;
-  // Runs on every request, so only the field it needs, as a plain object
-  const user = await User.findById(userId).select('tokenVersion').lean();
+  // Runs on every request, so only the fields it needs, as a plain object. The budget is read
+  // alongside so loading the default budget doesn't read the user again.
+  const user = await User.findById(userId).select('tokenVersion budget').lean();
   if (!user) {
     return next();
   }
@@ -54,6 +55,7 @@ export const isAuth = async (req: Request, _: Response, next: NextFunction) => {
   // Request is now authorised and user id attached so user can be found via a token
   req.isAuth = true;
   req.userId = userId;
+  req.userBudgetId = user.budget ? String(user.budget) : undefined;
   next();
 };
 
@@ -69,7 +71,8 @@ export const checkAuth = (req: Request) => {
 };
 
 // The budget has to belong to the signed-in user. Someone else's budget is refused the same as one
-// that doesn't exist, so the answer doesn't reveal which ids are real.
+// that doesn't exist, so the answer doesn't reveal which ids are real. Returns the budget, so a
+// resolver that needs it doesn't load it again.
 export const checkBudgetAccess = async (
   budgetId: Types.ObjectId | string | null | undefined,
   req: Request
@@ -77,7 +80,9 @@ export const checkBudgetAccess = async (
   if (!req.userId || !budgetId || !isValidObjectId(budgetId)) {
     throw FORBIDDEN();
   }
-  if (!(await Budget.exists({ _id: budgetId, user: req.userId }))) {
+  const budget = await Budget.findOne({ _id: budgetId, user: req.userId });
+  if (!budget) {
     throw FORBIDDEN();
   }
+  return budget;
 };

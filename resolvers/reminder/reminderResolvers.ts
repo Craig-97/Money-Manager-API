@@ -11,7 +11,6 @@ import type {
 } from '../../types/reminder/reminderTypes';
 import {
   REMINDER_UNTIL_INVALID,
-  budgetOrThrow,
   parseInput,
   calendarFeedUpdate,
   reminderSettingsInput,
@@ -32,8 +31,7 @@ const keptSince = () => addDays(new Date(), -KEEP_DAYS);
 
 const loadBudget = async (budgetId: string, req: Request) => {
   checkAuth(req);
-  await checkBudgetAccess(budgetId, req);
-  return budgetOrThrow(budgetId);
+  return checkBudgetAccess(budgetId, req);
 };
 
 // A calendar feed's secret, long enough that it can't be guessed
