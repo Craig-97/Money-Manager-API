@@ -128,6 +128,30 @@ describe('resetPassword', () => {
     );
   });
 
+  it('lets only one of two simultaneous requests use a link', async () => {
+    const { email, user } = await createUserWithBudget({ withBudget: false });
+    const token = await requestToken(email);
+
+    const [first, second] = await Promise.all([
+      gql(RESET, { token, password: 'FirstPassword1' }),
+      gql(RESET, { token, password: 'SecondPassword1' })
+    ]);
+
+    const results = [first, second];
+    const winners = results.filter(body => body.errors === undefined);
+    const losers = results.filter(body => body.errors !== undefined);
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(1);
+    expect(errorCode(losers[0])).toBe('PASSWORD_RESET_TOKEN_INVALID');
+
+    // Only the winner's password was set, and only one session was started
+    const winnerPassword = results[0] === winners[0] ? 'FirstPassword1' : 'SecondPassword1';
+    expect((await gql(LOGIN, { email, password: winnerPassword })).errors).toBeUndefined();
+    const stored = await mongoose.model('User').findById(user.id);
+    expect(stored.tokenVersion).toBe(1);
+    expect(stored.passwordResetTokenHash).toBeUndefined();
+  });
+
   it('rejects an expired link', async () => {
     const { email } = await createUserWithBudget({ withBudget: false });
     const token = await requestToken(email);

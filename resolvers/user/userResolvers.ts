@@ -262,18 +262,23 @@ const resetPassword = async (
   { token, password }: { token: string; password: string },
   req: Request
 ) => {
-  const user = await findUserByResetToken(token);
+  validatePassword(password);
+  const hashedPassword = await bcrypt.hash(password, PASSWORD_HASH_COST);
+
+  // Clearing the token is what claims it: the match and the write are one step, so of two requests
+  // with the same link only one finds a user
+  const user = await User.findOneAndUpdate(
+    { passwordResetTokenHash: hashToken(token), passwordResetExpires: { $gt: new Date() } },
+    {
+      $set: { password: hashedPassword },
+      $unset: { passwordResetTokenHash: '', passwordResetExpires: '' },
+      $inc: { tokenVersion: 1 }
+    },
+    { returnDocument: 'after' }
+  );
   if (!user) {
     throw PASSWORD_RESET_TOKEN_INVALID();
   }
-
-  validatePassword(password);
-
-  user.password = await bcrypt.hash(password, PASSWORD_HASH_COST);
-  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-  user.passwordResetTokenHash = undefined;
-  user.passwordResetExpires = undefined;
-  await user.save();
   // Whoever knew the old password is signed out everywhere
   await signOutEverywhere(user);
   authLog.info({ event: 'password_reset', userId: user.id, ip: req.ip }, 'Password reset');
