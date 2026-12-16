@@ -107,5 +107,8 @@ paymentRecordSchema.index({ budget: 1, open: 1 });
 // A payment's history and its latest record, newest first
 paymentRecordSchema.index({ recurringPayment: 1, createdAt: -1 });
 paymentRecordSchema.index({ oneOffPayment: 1 });
+// An account's history: what it paid, and what was paid into it, newest first
+paymentRecordSchema.index({ budget: 1, account: 1, createdAt: -1, _id: -1 });
+paymentRecordSchema.index({ budget: 1, 'transfer.account': 1, createdAt: -1, _id: -1 });
 
 export const PaymentRecord = mongoose.model<PaymentRecord>('PaymentRecord', paymentRecordSchema);

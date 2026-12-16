@@ -385,7 +385,9 @@ const deleteAccount = async (_: unknown, { id }: { id: string }, req: Request) =
       { $set: { paysInto: null } }
     ).session(session);
     // Deleted first, so the accounts left to spend from are counted without it
-    await Account.deleteOne({ _id: account._id }).session(session);
+    const { deletedCount } = await Account.deleteOne({ _id: account._id }).session(session);
+    // Another delete of the same account got there first
+    if (!deletedCount) throw ACCOUNT_NOT_FOUND(id);
     await AccountRecord.deleteMany({ account: account._id }).session(session);
     await moveOffAccount(account, { expenses: false, session });
   });
@@ -473,26 +475,28 @@ export const accountFields = {
 /*
  * Adds savings interest that's come since the app was last opened, on each payment's own date, so
  * nobody has to. It isn't a balance the user typed in, so how old the balance is stays as it was.
- * Each account is written only if its next date is still the one read, so two tabs opening at once
- * can't add it twice.
+ * The accounts are read and written in one transaction, with the history records, so a payment
+ * marked paid at the same moment, or another tab adding the same interest, can't be overwritten:
+ * the database turns the clash into a conflict rather than a lost update.
  */
 const catchUpInterest = async (_: unknown, { budgetId }: { budgetId: string }, req: Request) => {
   checkAuth(req);
   await checkBudgetAccess(budgetId, req);
-  const today = ukDay();
-  const due = await Account.find({ budget: budgetId, 'interest.nextDate': { $lte: today } });
-  // Sequential, so each write is checked against what was read for it
-  for (const account of due) {
-    const was = account.interest!.nextDate;
-    const before = account.interest!.added?.length ?? 0;
-    if (!addDueInterest(account, today)) continue;
-    const written = await Account.updateOne(
-      { _id: account._id, 'interest.nextDate': was },
-      { $set: { balance: account.balance, interest: account.interest } }
-    );
-    const added = account.interest?.added?.slice(before) ?? [];
-    if (written.modifiedCount && added.length) await recordInterestAdded(account, added);
-  }
+  await withTransaction(async session => {
+    const today = ukDay();
+    const due = await Account.find({
+      budget: budgetId,
+      'interest.nextDate': { $lte: today }
+    }).session(session);
+    // Sequential: operations within a transaction session can't run in parallel
+    for (const account of due) {
+      const before = account.interest!.added?.length ?? 0;
+      if (!addDueInterest(account, today)) continue;
+      await account.save({ session });
+      const added = account.interest?.added?.slice(before) ?? [];
+      if (added.length) await recordInterestAdded(account, { added, session });
+    }
+  });
   return withBudget(null, budgetId);
 };
 
