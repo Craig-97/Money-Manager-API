@@ -76,6 +76,23 @@ describe('budgets', () => {
     expect(body.errors).toBeUndefined();
   });
 
+  it.each([0.001, 1.005, 12.345])(
+    'rejects %s, which has more than 2 decimal places',
+    async amount => {
+      const { token } = await createUserWithBudget({ withBudget: false });
+      const body = await gql(CREATE, { input: { bankBalance: amount, monthlyIncome: 1 } }, token);
+      expect(errorCode(body)).toBe('BAD_USER_INPUT');
+      expect(body.errors?.[0].message).toMatch(/2 decimal places/);
+      expect(body.errors?.[0].extensions?.field).toBe('bankBalance');
+    }
+  );
+
+  it.each([1.01, -1.5, 0, 1200])('accepts %s', async amount => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    const body = await gql(CREATE, { input: { bankBalance: amount, monthlyIncome: 1 } }, token);
+    expect(body.errors).toBeUndefined();
+  });
+
   it('rejects a negative amount on a payment set up with the budget', async () => {
     const { token } = await createUserWithBudget({ withBudget: false });
     const body = await gql(
@@ -152,14 +169,93 @@ describe('payments and notes', () => {
     );
   });
 
-  it('rejects an empty note and one over 2000 characters', async () => {
+  it('rejects an empty note and one over 200 characters', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const CREATE = `mutation ($input: CreateNoteInput!) { createNote(input: $input) { success } }`;
     expect(errorCode(await gql(CREATE, { input: { budgetId, body: '  ' } }, token))).toBe(
       'BAD_USER_INPUT'
     );
     expect(
-      errorCode(await gql(CREATE, { input: { budgetId, body: 'x'.repeat(2001) } }, token))
+      errorCode(await gql(CREATE, { input: { budgetId, body: 'x'.repeat(201) } }, token))
     ).toBe('BAD_USER_INPUT');
+  });
+});
+
+describe('ids', () => {
+  const NOT_AN_ID = 'not-an-id';
+  const calls: [string, string, (budgetId: string) => Record<string, unknown>, string][] = [
+    [
+      'markPaymentsPaid',
+      'MarkPaymentsPaidInput',
+      budgetId => ({ budgetId, recurringPaymentIds: [NOT_AN_ID], oneOffPaymentIds: [] }),
+      'recurringPaymentIds.0'
+    ],
+    [
+      'markPaymentsPaid',
+      'MarkPaymentsPaidInput',
+      budgetId => ({ budgetId, recurringPaymentIds: [], oneOffPaymentIds: [NOT_AN_ID] }),
+      'oneOffPaymentIds.0'
+    ],
+    [
+      'markPaymentsUnpaid',
+      'MarkPaymentsUnpaidInput',
+      budgetId => ({ budgetId, recurringPaymentIds: [NOT_AN_ID] }),
+      'recurringPaymentIds.0'
+    ],
+    [
+      'skipRecurringPayments',
+      'SkipRecurringPaymentsInput',
+      budgetId => ({ budgetId, recurringPaymentIds: [NOT_AN_ID] }),
+      'recurringPaymentIds.0'
+    ],
+    [
+      'logDebtOverpayment',
+      'LogDebtOverpaymentInput',
+      budgetId => ({ budgetId, recurringPaymentId: NOT_AN_ID, amount: 5 }),
+      'recurringPaymentId'
+    ],
+    [
+      'undoDebtOverpayment',
+      'UndoDebtOverpaymentInput',
+      budgetId => ({ budgetId, recordId: NOT_AN_ID }),
+      'recordId'
+    ],
+    [
+      'assignPaymentAccounts',
+      'AssignPaymentAccountsInput',
+      budgetId => ({ budgetId, payments: [{ recurringPaymentId: NOT_AN_ID }] }),
+      'payments.0.recurringPaymentId'
+    ]
+  ];
+
+  it.each(calls)(
+    'refuses a bad id sent to %s with a clear message',
+    async (name, type, input, field) => {
+      const { token, budgetId } = await createUserWithBudget();
+      const body = await gql(
+        `mutation ($input: ${type}!) { ${name}(input: $input) { success } }`,
+        { input: input(budgetId) },
+        token
+      );
+      expect(errorCode(body)).toBe('BAD_USER_INPUT');
+      expect(body.errors?.[0].message).toBe('That is not a valid id');
+      expect(body.errors?.[0].extensions?.field).toBe(field);
+    }
+  );
+
+  it('still says not found for an id that is well formed but unknown', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const body = await gql(
+      `mutation ($input: MarkPaymentsPaidInput!) { markPaymentsPaid(input: $input) { success } }`,
+      {
+        input: {
+          budgetId,
+          recurringPaymentIds: ['507f1f77bcf86cd799439011'],
+          oneOffPaymentIds: []
+        }
+      },
+      token
+    );
+    expect(errorCode(body)).toBe('RECURRING_PAYMENT_NOT_FOUND');
   });
 });

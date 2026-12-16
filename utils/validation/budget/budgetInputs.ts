@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { LeftOverOutcome } from '../../../constants/payday/leftOverOutcome';
 import { NonWorkingDay } from '../../../constants/payment/nonWorkingDay';
 import { accountName, newAccount } from '../account';
-import { isoDay, money } from '../common';
+import { isoDay, money, objectId, objectIds } from '../common';
 import { newOneOff, newRecurring } from '../payment';
 import { paydayInput } from '../payday';
 
@@ -37,9 +37,27 @@ export const paydayCycle = z.looseObject({
   leftOver: z.array(z.looseObject({ outcome: z.enum(LeftOverOutcome) }))
 });
 
-export const skipRecurring = z.looseObject({ until: isoDay.nullish() });
+// Marking payments paid or unpaid, and skipping recurring ones, name the payments by id
+export const markPaid = z.looseObject({
+  recurringPaymentIds: objectIds,
+  oneOffPaymentIds: objectIds
+});
+
+export const markUnpaid = z.looseObject({
+  recurringPaymentIds: objectIds,
+  oneOffPaymentIds: objectIds.nullish()
+});
+
+export const skipRecurring = z.looseObject({
+  recurringPaymentIds: objectIds,
+  until: isoDay.nullish()
+});
 
 // Paying extra off a debt, on top of its usual payments
 export const debtOverpayment = z.looseObject({
+  recurringPaymentId: objectId,
   amount: money.positive('Overpayments must be more than £0')
 });
+
+// Taking back an overpayment, by its record
+export const undoOverpayment = z.looseObject({ recordId: objectId });

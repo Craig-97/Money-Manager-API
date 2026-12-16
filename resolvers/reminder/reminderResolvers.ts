@@ -13,6 +13,7 @@ import {
   REMINDER_UNTIL_INVALID,
   budgetOrThrow,
   parseInput,
+  calendarFeedUpdate,
   reminderSettingsInput,
   remindersUpdate,
   addDays,
@@ -114,6 +115,7 @@ const updateCalendarFeed = async (
   req: Request
 ) => {
   const budget = await loadBudget(input.budgetId, req);
+  parseInput(calendarFeedUpdate, input);
 
   if (input.enabled === true && !budget.calendarFeed.token) {
     budget.set('calendarFeed.token', newFeedToken());

@@ -28,3 +28,7 @@ export const remindersUpdate = z.looseObject({
     .max(200, 'Up to 200 reminders at once'),
   until: isoDay.nullish()
 });
+
+// Turning the calendar feed on or off and choosing what it carries. The switches are typed by
+// GraphQL already; the budget is checked against the signed-in user.
+export const calendarFeedUpdate = z.looseObject({ enabled: z.boolean().nullish() });

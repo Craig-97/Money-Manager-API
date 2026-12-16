@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AccountKind } from '../../../constants/account/accountKind';
 import { InterestFrequency } from '../../../constants/account/interestFrequency';
-import { amount, iconUrl, isoDate, money } from '../common';
+import { amount, iconUrl, isoDate, money, objectId } from '../common';
 
 // Loose, so fields without rules here (the budget, the account ids) come through parsing untouched
 
@@ -84,4 +84,9 @@ export const accountInput = z.looseObject({
 
 export const accountBalances = z.looseObject({
   balances: z.array(z.looseObject({ balance: money }))
+});
+
+// Which account each recurring payment uses; none goes back to the account pay lands in
+export const paymentAccounts = z.looseObject({
+  payments: z.array(z.looseObject({ recurringPaymentId: objectId, accountId: objectId.nullish() }))
 });

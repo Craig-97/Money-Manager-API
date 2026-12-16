@@ -93,6 +93,48 @@ describe('updateNote', () => {
     expect(body.data.updateNote.note.body).toBe('new');
   });
 
+  describe('a note longer than the limit, saved when it was higher', () => {
+    const longBody = 'x'.repeat(500);
+    const storedLongNote = async () => {
+      const { token, budgetId } = await createUserWithBudget();
+      const note = await mongoose.model('Note').create({ budget: budgetId, body: longBody });
+      return { token, id: String(note._id) };
+    };
+
+    it('still loads and can change something other than its text', async () => {
+      const { token, id } = await storedLongNote();
+      // The app sends the whole note, text included, when only the colour changed
+      const body = await gql(UPDATE, { id, input: { body: longBody, color: 'BLUE' } }, token);
+      expect(body.errors).toBeUndefined();
+      expect(body.data.updateNote.note.body).toBe(longBody);
+    });
+
+    it('can be cut down to fit', async () => {
+      const { token, id } = await storedLongNote();
+      const body = await gql(UPDATE, { id, input: { body: 'x'.repeat(200) } }, token);
+      expect(body.errors).toBeUndefined();
+      expect(body.data.updateNote.note.body).toHaveLength(200);
+    });
+
+    it('cannot be changed to another text over the limit', async () => {
+      const { token, id } = await storedLongNote();
+      const body = await gql(UPDATE, { id, input: { body: `${longBody}!` } }, token);
+      expect(errorCode(body)).toBe('BAD_USER_INPUT');
+    });
+  });
+
+  it('accepts a body of exactly 200 characters and refuses 201 on update', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const created = await makeNote(token, budgetId, 'short');
+    const id = created.data.createNote.note.id;
+    expect(
+      (await gql(UPDATE, { id, input: { body: 'y'.repeat(200) } }, token)).errors
+    ).toBeUndefined();
+    expect(errorCode(await gql(UPDATE, { id, input: { body: 'z'.repeat(201) } }, token))).toBe(
+      'BAD_USER_INPUT'
+    );
+  });
+
   it('returns NOTE_NOT_FOUND for an unknown id', async () => {
     const { token } = await createUserWithBudget();
     const body = await gql(UPDATE, { id: UNKNOWN, input: { body: 'x' } }, token);

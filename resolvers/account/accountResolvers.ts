@@ -32,6 +32,7 @@ import {
   newAccount,
   ownDocumentOrThrow,
   parseInput,
+  paymentAccounts,
   roundPence,
   withTransaction,
   fromIsoDay,
@@ -418,7 +419,7 @@ const assignPaymentAccounts = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, payments } = input;
+  const { budgetId, payments } = parseInput(paymentAccounts, input);
   await checkBudgetAccess(budgetId, req);
 
   return withTransaction(async session => {
