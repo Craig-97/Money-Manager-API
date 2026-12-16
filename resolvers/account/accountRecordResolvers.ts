@@ -70,20 +70,37 @@ export const recordInterestAdded = (account: AccountDocument, added: InterestAdd
 const ANCHORS: AccountChangeKind[] = [AccountChangeKind.OPENING, AccountChangeKind.BALANCE_SET];
 
 /*
+ * The payment records that moved an account's balance since a date. Narrowed by budget so it uses
+ * the budget indexes, and to records that show up in the history so a limit counts only those.
+ */
+export const paymentRecordsFor = (account: AccountDocument, since: Date) =>
+  PaymentRecord.find({
+    budget: account.budget,
+    $or: [{ account: account._id, balanceChange: { $ne: 0 } }, { 'transfer.account': account._id }],
+    createdAt: { $gte: since }
+  });
+
+/*
  * Everything that moved an account's balance since its history started, newest first: its own
  * records, payments out of or into it, and money payments moved into it. The balance after each is
  * worked back from today's, starting again from each balance that was typed in, so a payment that's
  * undone or deleted simply drops out.
+ *
+ * With a limit, only the newest `limit` of each source is read: a balance is worked back from
+ * today's, so the newest changes don't depend on older ones.
  */
-const loadChanges = async (account: AccountDocument): Promise<AccountChange[]> => {
-  const own = await AccountRecord.find({ account: account._id }).sort(NEWEST_FIRST).exec();
-  const opening = own.find(record => record.kind === AccountRecordKind.OPENING);
+const loadChanges = async (account: AccountDocument, limit?: number): Promise<AccountChange[]> => {
+  const ownQuery = AccountRecord.find({ account: account._id }).sort(NEWEST_FIRST);
+  const own = await (limit ? ownQuery.limit(limit) : ownQuery).exec();
+  const opening = limit
+    ? await AccountRecord.findOne({ account: account._id, kind: AccountRecordKind.OPENING })
+        .sort(NEWEST_FIRST)
+        .exec()
+    : own.find(record => record.kind === AccountRecordKind.OPENING);
   const since = opening?.createdAt ?? account.get('createdAt');
+  const paymentQuery = paymentRecordsFor(account, since);
   const [payments, accounts] = await Promise.all([
-    PaymentRecord.find({
-      $or: [{ account: account._id }, { 'transfer.account': account._id }],
-      createdAt: { $gte: since }
-    }).exec(),
+    (limit ? paymentQuery.sort({ createdAt: -1 }).limit(limit) : paymentQuery).exec(),
     Account.find({ budget: account.budget }).select({ name: 1, paidInto: 1 }).exec()
   ]);
   const nameOf = (id: unknown) => accounts.find(other => String(other._id) === String(id))?.name;
@@ -148,8 +165,13 @@ const history = async (
   account: AccountDocument,
   { limit, year }: { limit?: number | null; year?: number | null }
 ) => {
+  if (year == null) {
+    const count = Math.min(Math.max(limit ?? 50, 1), MAX_HISTORY);
+    // Already loaded in full for its years, or only as many as asked for
+    const loaded = account.$locals.changes as Promise<AccountChange[]> | undefined;
+    return (await (loaded ?? loadChanges(account, count))).slice(0, count);
+  }
   const changes = await changesOf(account);
-  if (year == null) return changes.slice(0, Math.min(Math.max(limit ?? 50, 1), MAX_HISTORY));
   return changes.filter(change => change.date.getUTCFullYear() === year).slice(0, MAX_HISTORY);
 };
 
