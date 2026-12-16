@@ -109,7 +109,7 @@ describe('resetPassword', () => {
     expect(body.errors).toBeUndefined();
     expect(body.data.resetPassword).toMatchObject({
       token: expect.any(String),
-      tokenExpiration: 1,
+      tokenExpiration: 0.25,
       user: { id: user.id, email }
     });
 

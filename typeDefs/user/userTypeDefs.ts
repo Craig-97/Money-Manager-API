@@ -41,7 +41,6 @@ export const userTypeDefs = `
 
   type UserResponse {
     user: User
-    budget: ID
     success: Boolean!
   }
 
@@ -49,8 +48,8 @@ export const userTypeDefs = `
     user: User!
     """The access token, sent as Authorization: Bearer <token>"""
     token: String!
-    """Hours until the access token runs out"""
-    tokenExpiration: Int!
+    """Hours until the access token runs out (a fraction: 0.25 is 15 minutes)"""
+    tokenExpiration: Float!
   }
 
   type PasswordResetTokenCheck {

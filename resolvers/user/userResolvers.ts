@@ -47,11 +47,18 @@ import {
 
 const PASSWORD_RESET_EXPIRY_MINUTES = 60;
 
+// Short, because a token can't be taken back once issued: after signing out one still works until it
+// expires. The app swaps an expired one for a new one with the refresh cookie, unseen.
+export const ACCESS_TOKEN_MINUTES = 15;
+
+// In hours, as the app has always read it
+const ACCESS_TOKEN_HOURS = ACCESS_TOKEN_MINUTES / 60;
+
 const createAccessToken = (user: UserDocument) =>
   jwt.sign(
     { userId: user.id, email: user.email, tv: user.tokenVersion ?? 0 },
     process.env.JWT_KEY as string,
-    { expiresIn: '1h' }
+    { expiresIn: `${ACCESS_TOKEN_MINUTES}m` }
   );
 
 // Written on its own rather than through user.save(), which would clash with the session pushed
@@ -103,7 +110,7 @@ const startSession = async (
   }
   setRefreshCookie(req.res as Response, refresh.token);
 
-  return { user, token: createAccessToken(user), tokenExpiration: 1 };
+  return { user, token: createAccessToken(user), tokenExpiration: ACCESS_TOKEN_HOURS };
 };
 
 // Ends one device's session: its live token and every used one, so none can be presented again
@@ -466,11 +473,11 @@ const answerRepeat = async (first: UserDocument, hash: string, req: Request) => 
   for (let attempt = 0; user; attempt++) {
     if (user.refreshTokens?.some(t => t.hash === next.hash)) {
       setRefreshCookie(req.res as Response, next.token);
-      return { user, token: createAccessToken(user), tokenExpiration: 1 };
+      return { user, token: createAccessToken(user), tokenExpiration: ACCESS_TOKEN_HOURS };
     }
     if (user.spentRefreshTokens?.some(t => t.hash === next.hash)) {
       // Already used since, so the browser has a newer cookie than this one
-      return { user, token: createAccessToken(user), tokenExpiration: 1 };
+      return { user, token: createAccessToken(user), tokenExpiration: ACCESS_TOKEN_HOURS };
     }
     if (attempt >= REPEAT_RETRIES) break;
     await wait(REPEAT_RETRY_MS);
@@ -559,8 +566,6 @@ const deleteUserAndBudget = (id: string) =>
     return { success: true };
   });
 
-// Deletes the signed-in user and everything on their budget. It takes no id, so it can only ever
-// remove the caller.
 const markTourSeen = async (_: unknown, _1: unknown, req: Request) => {
   checkAuth(req);
   const user = await getUser(req.userId as string);
@@ -571,6 +576,8 @@ const markTourSeen = async (_: unknown, _1: unknown, req: Request) => {
   return { user, success: true };
 };
 
+// Deletes the signed-in user and everything on their budget. It takes no id, so it can only ever
+// remove the caller.
 const deleteCurrentUser = async (
   _: unknown,
   { currentPassword }: { currentPassword?: string | null },

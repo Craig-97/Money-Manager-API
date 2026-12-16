@@ -158,6 +158,13 @@ export const budgetTypeDefs = `
     success: Boolean!
   }
 
+  type LogDebtOverpaymentResponse {
+    budget: Budget
+    success: Boolean!
+    """The record of the overpayment just made, which undoDebtOverpayment takes back"""
+    recordId: ID
+  }
+
   type Mutation {
     createBudget(input: CreateBudgetInput!): BudgetResponse!
     updateBudget(id: ID!, input: UpdateBudgetInput!): BudgetResponse!
@@ -178,7 +185,7 @@ export const budgetTypeDefs = `
     """
     skipRecurringPayments(input: SkipRecurringPaymentsInput!): BudgetResponse!
     """Pays extra off a debt: it comes off the debt's balance and off the bank balance"""
-    logDebtOverpayment(input: LogDebtOverpaymentInput!): BudgetResponse!
+    logDebtOverpayment(input: LogDebtOverpaymentInput!): LogDebtOverpaymentResponse!
     """
     Takes back an overpayment from this cycle, putting it back on the debt and the bank balance
     """

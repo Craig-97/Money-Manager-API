@@ -5,8 +5,8 @@ export const RECURRING_PAYMENT_NOT_FOUND = (id: unknown) =>
     extensions: { code: 'RECURRING_PAYMENT_NOT_FOUND' }
   });
 
-export const RECURRING_PAYMENTS_NOT_FOUND = (budgetId: unknown) =>
-  new GraphQLError(`No recurring payments exist for budget with ID '${budgetId}'`, {
+export const RECURRING_PAYMENTS_NOT_FOUND = (ids: unknown) =>
+  new GraphQLError(`One or more of the recurring payments with IDs '${ids}' do not exist`, {
     extensions: { code: 'RECURRING_PAYMENTS_NOT_FOUND' }
   });
 

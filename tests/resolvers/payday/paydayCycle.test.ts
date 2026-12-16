@@ -1067,6 +1067,29 @@ describe('dates on a weekend', () => {
     expect(payments.Rent.nextDueDate).toBe(apiDate('2030-02-02'));
   });
 
+  it('keeps a weekend payment that goes out on payday open, so it can still be undone', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    // Saturday 26 January goes out on Monday 28 January: payday itself
+    const gym = await createPayment(token, budgetId, 'Gym', '2030-01-26');
+    // Out on Friday 25 January, before payday
+    const rent = await createPayment(token, budgetId, 'Rent', '2030-01-26', {
+      nonWorkingDay: 'BEFORE'
+    });
+    await markPaid(token, budgetId, [gym.id, rent.id]);
+
+    const body = await startCycle(token, budgetId, '2030-01-28', []);
+    expect(body.errors).toBeUndefined();
+    const payments = byName(body.data.startPaydayCycle.budget.recurringPayments);
+    expect(payments.Gym.thisCycle).toEqual([paid('2030-01-26')]);
+    expect(payments.Rent.thisCycle).toEqual([]);
+
+    const undone = await markUnpaid(token, budgetId, [gym.id]);
+    expect(byName(undone.data.markPaymentsUnpaid.budget.recurringPayments).Gym).toMatchObject({
+      nextDueDate: apiDate('2030-01-26'),
+      thisCycle: []
+    });
+  });
+
   it("goes by the budget's choice, which can be changed, unless a payment has its own", async () => {
     const { token, budgetId } = await createUserWithBudget();
     const gym = await createPayment(token, budgetId, 'Gym', '2030-01-26');
