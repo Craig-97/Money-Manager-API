@@ -61,7 +61,9 @@ const updateNote = async (
 ) => {
   checkAuth(req);
   const currentNote = await ownDocumentOrThrow(Note, { id, req, notFound: NOTE_NOT_FOUND });
-  input = parseInput(noteInput, input);
+  // A note saved when the limit was higher keeps its text: only a body that changes has to fit
+  const { body, ...others } = input;
+  input = parseInput(noteInput, body?.trim() === currentNote.body ? others : input);
   await checkNotePayment(input.payment, currentNote.budget);
   checkRepeat({
     repeat: input.repeat ?? currentNote.repeat,

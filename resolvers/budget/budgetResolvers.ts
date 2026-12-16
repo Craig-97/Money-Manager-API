@@ -62,13 +62,14 @@ import {
   firstRepeatedName,
   saveWithUniqueName,
   parseInput,
+  markPaid,
+  markUnpaid,
+  undoOverpayment,
   newBudget,
   budgetInput,
   paydayCycle,
   skipRecurring,
   debtOverpayment,
-  markPaid,
-  markUnpaid,
   fromIsoDay,
   accrueDebt,
   payDebtOn,
@@ -791,7 +792,7 @@ const undoDebtOverpayment = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recordId } = input;
+  const { budgetId, recordId } = parseInput(undoOverpayment, input);
   await checkBudgetAccess(budgetId, req);
 
   const record = await PaymentRecord.findOne({

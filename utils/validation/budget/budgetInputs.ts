@@ -3,7 +3,7 @@ import { addDays, fromIsoDay, ukDay } from '../../dates/recurrence';
 import { LeftOverOutcome } from '../../../constants/payday/leftOverOutcome';
 import { NonWorkingDay } from '../../../constants/payment/nonWorkingDay';
 import { accountName, newAccount } from '../account';
-import { boundedList, isoDay, money, paymentIds } from '../common';
+import { boundedList, isoDay, money, objectId, paymentIds } from '../common';
 import { newOneOff, newRecurring } from '../payment';
 import { paydayInput } from '../payday';
 
@@ -44,6 +44,7 @@ export const paydayCycle = z.looseObject({
 export const SKIP_UNTIL_MAX_DAYS = 2 * 366 + 31;
 
 export const skipRecurring = paymentIds.extend({
+  recurringPaymentIds: boundedList(objectId),
   until: isoDay
     .refine(
       until => fromIsoDay(until) <= addDays(ukDay(), SKIP_UNTIL_MAX_DAYS),
@@ -54,5 +55,9 @@ export const skipRecurring = paymentIds.extend({
 
 // Paying extra off a debt, on top of its usual payments
 export const debtOverpayment = z.looseObject({
+  recurringPaymentId: objectId,
   amount: money.positive('Overpayments must be more than £0')
 });
+
+// Taking back an overpayment, by its record
+export const undoOverpayment = z.looseObject({ recordId: objectId });

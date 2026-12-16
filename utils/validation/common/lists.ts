@@ -18,6 +18,3 @@ export const paymentIds = z.looseObject({
 
 // Ids for the batch deletes
 export const batchIds = z.looseObject({ ids: anyList });
-
-// The payments assignPaymentAccounts moves
-export const paymentAccounts = z.looseObject({ payments: anyList });

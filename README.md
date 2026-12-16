@@ -1,4 +1,5 @@
 # Money-Manager-API
+
 Backend API built for tracking finances using Node, Express JS, MongoDB and GraphQL
 
 [See Front-end app here](https://github.com/Craig-97/Money-Manager)
@@ -21,23 +22,23 @@ The front end's dev server sends `/graphql` here through its proxy, and its `npm
 
 The settings are checked when the server starts. If a required one is missing or malformed, it logs which setting and why (never the value) and exits with code 1. In production `JWT_KEY`, `CLIENT_URL` and `MONGODB_CONNECTION_STRING` are required; `TRUST_PROXY` and `SMTP_HOST` log a warning when unset.
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `MONGODB_CONNECTION_STRING` | In production | The live database. Used when `NODE_ENV` is `production`, and read by `db:copy` |
-| `MONGODB_DEV_CONNECTION_STRING` | Everywhere else | The dev database, used whenever `NODE_ENV` isn't `production`, so local runs never touch live data. There's no fall back: the API won't start without it |
-| `NODE_ENV` | In production | Set to `production` on the live server: it picks the live database and secure cookies |
-| `JWT_KEY` | Yes | Secret used to sign login tokens |
-| `PORT` | No | Port to listen on (default `4000`) |
-| `TRUST_PROXY` | No | Number of proxies or load balancers in front of the API (e.g. `1`), so login and reset limits count each visitor's own IP. Leave unset when the API is reached directly |
-| `CORS_ORIGINS` | No | Comma-separated front-end origins allowed to call the API from another origin, with cookies. `CLIENT_URL` is always allowed. The browser app normally calls the API through its own origin, so this is only for direct calls |
-| `LOG_LEVEL` | No | How much to log: `debug`, `info` (default), `warn` or `error` |
-| `CLIENT_URL` | No | Front-end origin used in password reset links (default `http://localhost:5173`) |
-| `SMTP_HOST` | No | SMTP server for outgoing email. When unset, emails are logged to the console instead of sent |
-| `SMTP_PORT` | No | SMTP port (default `587`) |
-| `SMTP_SECURE` | No | `true` to connect over TLS (usually with port `465`) |
-| `SMTP_USER` / `SMTP_PASS` | No | SMTP credentials |
-| `EMAIL_FROM` | No | Sender address (default `Money Manager <no-reply@moneymanager.app>`) |
-| `BANK_HOLIDAYS_URL` | No | Where the calendar feed reads UK bank holidays from, to place paydays (default gov.uk's `bank-holidays.json`). Set it empty to go without |
+| Variable                        | Required        | Description                                                                                                                                                                                                                  |
+| ------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MONGODB_CONNECTION_STRING`     | In production   | The live database. Used when `NODE_ENV` is `production`, and read by `db:copy`                                                                                                                                               |
+| `MONGODB_DEV_CONNECTION_STRING` | Everywhere else | The dev database, used whenever `NODE_ENV` isn't `production`, so local runs never touch live data. There's no fall back: the API won't start without it                                                                     |
+| `NODE_ENV`                      | In production   | Set to `production` on the live server: it picks the live database and secure cookies                                                                                                                                        |
+| `JWT_KEY`                       | Yes             | Secret used to sign login tokens                                                                                                                                                                                             |
+| `PORT`                          | No              | Port to listen on (default `4000`)                                                                                                                                                                                           |
+| `TRUST_PROXY`                   | No              | Number of proxies or load balancers in front of the API (e.g. `1`), so login and reset limits count each visitor's own IP. Leave unset when the API is reached directly                                                      |
+| `CORS_ORIGINS`                  | No              | Comma-separated front-end origins allowed to call the API from another origin, with cookies. `CLIENT_URL` is always allowed. The browser app normally calls the API through its own origin, so this is only for direct calls |
+| `LOG_LEVEL`                     | No              | How much to log: `debug`, `info` (default), `warn` or `error`                                                                                                                                                                |
+| `CLIENT_URL`                    | No              | Front-end origin used in password reset links (default `http://localhost:5173`)                                                                                                                                              |
+| `SMTP_HOST`                     | No              | SMTP server for outgoing email. When unset, emails are logged to the console instead of sent                                                                                                                                 |
+| `SMTP_PORT`                     | No              | SMTP port (default `587`)                                                                                                                                                                                                    |
+| `SMTP_SECURE`                   | No              | `true` to connect over TLS (usually with port `465`)                                                                                                                                                                         |
+| `SMTP_USER` / `SMTP_PASS`       | No              | SMTP credentials                                                                                                                                                                                                             |
+| `EMAIL_FROM`                    | No              | Sender address (default `Money Manager <no-reply@moneymanager.app>`)                                                                                                                                                         |
+| `BANK_HOLIDAYS_URL`             | No              | Where the calendar feed reads UK bank holidays from, to place paydays (default gov.uk's `bank-holidays.json`). Set it empty to go without                                                                                    |
 
 ## Sessions
 
@@ -79,12 +80,12 @@ Logs are JSON lines from [pino](https://getpino.io), which Render's log view can
 
 Login and password reset operations are limited per client IP (and per email where noted). Going over a limit returns HTTP 429 with a `TOO_MANY_REQUESTS` error that says how long to wait.
 
-| Operation | Limit |
-| --- | --- |
-| `login` | 10 per 15 minutes per IP and email, and 50 per 15 minutes per IP |
-| `requestPasswordReset` | 3 per hour per IP and email, and 10 per hour per IP |
-| `refreshSession` | 60 per 15 minutes per IP |
-| `resetPassword`, `passwordResetTokenValid` | 20 per 15 minutes per IP |
+| Operation                                  | Limit                                                            |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| `login`                                    | 10 per 15 minutes per IP and email, and 50 per 15 minutes per IP |
+| `requestPasswordReset`                     | 3 per hour per IP and email, and 10 per hour per IP              |
+| `refreshSession`                           | 60 per 15 minutes per IP                                         |
+| `resetPassword`, `passwordResetTokenValid` | 20 per 15 minutes per IP                                         |
 
 Counts are kept in memory, so they reset when the server restarts and aren't shared between several server instances. Add a shared store (such as Redis) if the API ever runs as more than one instance.
 

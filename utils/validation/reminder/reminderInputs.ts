@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PAYMENT_REMINDER_DAYS, RENEWAL_REMINDER_DAYS } from '../../../constants/reminder';
-import { isoDay } from '../common';
+import { isoDay, objectId } from '../common';
 
 const oneOf = (choices: readonly number[], what: string) =>
   z
@@ -28,3 +28,7 @@ export const remindersUpdate = z.looseObject({
     .max(200, 'Up to 200 reminders at once'),
   until: isoDay.nullish()
 });
+
+// Turning the calendar feed on or off and choosing what it carries. Loose, so the switches (typed
+// by GraphQL already) come through untouched.
+export const calendarFeedUpdate = z.looseObject({ budgetId: objectId });

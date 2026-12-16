@@ -163,7 +163,7 @@ describe('query limits', () => {
 
   it('allows a long id list that is within the limit', async () => {
     const { token } = await createUserWithBudget();
-    const ids = Array.from({ length: 500 }, (_, i) => `id${i}`);
+    const ids = Array.from({ length: 500 }, (_, i) => i.toString(16).padStart(24, '0'));
 
     const res = await gqlRaw(
       'mutation ($ids: [ID!]!) { batchDeleteOneOffPayments(ids: $ids) { success } }',
