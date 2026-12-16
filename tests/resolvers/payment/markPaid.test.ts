@@ -108,6 +108,21 @@ describe('marking a recurring payment paid for a date', () => {
     expect(dueDays(body)).toEqual([SECOND]);
   });
 
+  it('treats an id written in capitals as the same payment', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const { id } = await makePayment(token, budgetId, 'Rent');
+
+    const body = await pay(token, budgetId, {
+      recurringPayments: [
+        { recurringPaymentId: id.toUpperCase(), nextDueDate: FIRST },
+        { recurringPaymentId: id, nextDueDate: FIRST }
+      ]
+    });
+
+    expect(bankBalance(body)).toBe(900);
+    expect(dueDays(body)).toEqual([SECOND]);
+  });
+
   it('still pays the next date from an app that sends no date', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const { id } = await makePayment(token, budgetId, 'Rent');
