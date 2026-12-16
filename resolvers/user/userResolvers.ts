@@ -559,8 +559,6 @@ const deleteUserAndBudget = (id: string) =>
     return { success: true };
   });
 
-// Deletes the signed-in user and everything on their budget. It takes no id, so it can only ever
-// remove the caller.
 const markTourSeen = async (_: unknown, _1: unknown, req: Request) => {
   checkAuth(req);
   const user = await getUser(req.userId as string);
@@ -571,6 +569,8 @@ const markTourSeen = async (_: unknown, _1: unknown, req: Request) => {
   return { user, success: true };
 };
 
+// Deletes the signed-in user and everything on their budget. It takes no id, so it can only ever
+// remove the caller.
 const deleteCurrentUser = async (
   _: unknown,
   { currentPassword }: { currentPassword?: string | null },

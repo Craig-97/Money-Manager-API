@@ -191,6 +191,8 @@ describe('batchDeleteOneOffPayments', () => {
     const id = idOf(await makePayment(token, budgetId, 'A'));
     const body = await gql(BATCH, { ids: [id, UNKNOWN] }, token);
     expect(errorCode(body)).toBe('PAYMENTS_NOT_FOUND');
+    expect(body.errors?.[0]?.message).toContain(UNKNOWN);
+    expect(body.errors?.[0]?.message).not.toMatch(/budget/i);
     expect(await mongoose.model('OneOffPayment').countDocuments()).toBe(1);
   });
 
