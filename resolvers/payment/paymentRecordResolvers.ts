@@ -3,7 +3,7 @@ import { PaymentRecordKind } from '../../constants/payment/paymentRecordKind';
 import type { PaymentType } from '../../constants/payment/paymentType';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
 import type { Debt, RecurringPaymentDocument } from '../../models/payment/RecurringPayment';
-import { debtAccruedTo, roundPence, ukDay } from '../../utils';
+import { PAYMENT_RECORD_NOT_LATEST, debtAccruedTo, roundPence, ukDay } from '../../utils';
 
 type RecordDocument = InstanceType<typeof PaymentRecord>;
 
@@ -53,6 +53,33 @@ export const latestOpenRecord = (
   PaymentRecord.findOne({ recurringPayment, open: true, kind: { $in: CYCLE_KINDS } })
     .sort(NEWEST_FIRST)
     .session(session ?? null);
+
+// What moves a debt's balance, and with it the interest it earns
+const DEBT_CHANGE_KINDS = [
+  PaymentRecordKind.PAID,
+  PaymentRecordKind.OVERPAYMENT,
+  PaymentRecordKind.BALANCE_SET
+];
+
+/*
+ * A debt's change can only be undone while it's the latest: after a later payment, overpayment or
+ * typed balance, putting back its interest would be against a balance it wasn't earned on.
+ */
+export const checkLatestDebtChange = async (
+  record: Pick<RecordDocument, '_id' | 'createdAt' | 'recurringPayment'>,
+  session: ClientSession
+) => {
+  const later = await PaymentRecord.exists({
+    recurringPayment: record.recurringPayment,
+    kind: { $in: DEBT_CHANGE_KINDS },
+    debt: { $exists: true },
+    $or: [
+      { createdAt: { $gt: record.createdAt } },
+      { createdAt: record.createdAt, _id: { $gt: record._id } }
+    ]
+  }).session(session);
+  if (later) throw PAYMENT_RECORD_NOT_LATEST();
+};
 
 /* The latest open pay or skip of each of these payments, from one query, by payment id */
 export const latestOpenRecords = async (

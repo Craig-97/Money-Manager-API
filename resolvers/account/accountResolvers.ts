@@ -75,6 +75,20 @@ export const accountFor = async (
 };
 
 /*
+ * Before an account's balance changes: adds the interest that's come due, each payment on its own
+ * date, then builds up what's earned since. So every day's interest is on the balance it was earned
+ * on, and a payment that's passed isn't counted into the next one at the new balance.
+ */
+export const addInterestDue = async (account: AccountDocument, session: ClientSession) => {
+  const before = account.interest?.added?.length ?? 0;
+  if (addDueInterest(account)) {
+    const added = account.interest?.added?.slice(before) ?? [];
+    if (added.length) await recordInterestAdded(account, { added, session });
+  }
+  accrueSavings(account);
+};
+
+/*
  * Moves an account's balance by an amount: a payment out of or into it. The balance wasn't typed
  * in, so how old it is stays as it was. An account deleted since is left alone.
  */
@@ -85,8 +99,7 @@ export const moveMoney = async (
   if (!amount) return;
   const found = await Account.findById(account).session(session);
   if (!found) return;
-  // Interest so far was earned on the balance before
-  accrueSavings(found);
+  await addInterestDue(found, session);
   found.balance = roundPence(found.balance + amount);
   await found.save({ session });
 };
@@ -143,8 +156,8 @@ export const setBalance = async (
   balance: number,
   session: ClientSession
 ) => {
-  // Interest so far was earned on the balance before. It isn't paid yet, so it carries on.
-  accrueSavings(account);
+  // Interest so far was earned on the balance before. What isn't paid yet carries on.
+  await addInterestDue(account, session);
   const change = roundPence(balance - account.balance);
   account.balance = balance;
   // Checked against the bank, so interest the app added has been too
@@ -338,8 +351,8 @@ const updateAccount = async (
   const becameSpending = account.kind !== AccountKind.SPENDING && spending;
 
   return withTransaction(async session => {
-    // What's built up so far is counted at the balance and rate from before
-    accrueSavings(account);
+    // What's due or built up so far is counted at the balance and rate from before
+    await addInterestDue(account, session);
     const builtUp = account.interest?.frequency
       ? { accrued: account.interest.accrued ?? 0, accruedTo: account.interest.accruedTo ?? null }
       : null;

@@ -1,8 +1,8 @@
 import type { ClientSession, Document, Model, Types } from 'mongoose';
 import { Account } from '../../models/account/Account';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
-import { PAID_INTO_ACCOUNT_MISSING, accrueSavings, roundPence } from '../../utils';
-import { moveMoney } from '../account/accountResolvers';
+import { PAID_INTO_ACCOUNT_MISSING, roundPence } from '../../utils';
+import { addInterestDue, moveMoney } from '../account/accountResolvers';
 
 type AccountId = Types.ObjectId | string | null | undefined;
 type AccountDocument = InstanceType<typeof Account>;
@@ -95,8 +95,7 @@ export class BatchedWrites implements Writes {
     }
     const found = this.accounts.get(key);
     if (!found) return;
-    // Interest so far was earned on the balance before
-    accrueSavings(found);
+    await addInterestDue(found, this.session);
     found.balance = roundPence(found.balance + amount);
     this.save(found);
   };
