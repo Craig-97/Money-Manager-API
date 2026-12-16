@@ -9,6 +9,7 @@ import { databaseIsUp } from './db/mongodb';
 import { isAuth } from './middleware/isAuth';
 import { securityHeaders } from './middleware/securityHeaders';
 import { createAuthRateLimit } from './middleware/rateLimit';
+import { queryLimits } from './middleware/queryLimits';
 import { calendarFeed, calendarFeedRateLimit } from './routes/calendarFeed';
 import { schema } from './schema';
 import { formatError } from './utils/errors';
@@ -64,6 +65,7 @@ export const createApp = async () => {
   const server = new ApolloServer({
     schema,
     formatError,
+    validationRules: [queryLimits],
     plugins: [ApolloServerPluginDrainHttpServer({ httpServer })]
   });
 
