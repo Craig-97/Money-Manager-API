@@ -5,7 +5,7 @@ import { Budget } from '../models/budget/Budget';
 import { Note } from '../models/note/Note';
 import { Payday } from '../models/payday/Payday';
 import { OneOffPayment } from '../models/payment/OneOffPayment';
-import { RecurringPayment } from '../models/payment/RecurringPayment';
+import { IN_USE, RecurringPayment } from '../models/payment/RecurringPayment';
 import { calendarEvents } from '../utils/calendar/calendarEvents';
 import { writeCalendar } from '../utils/calendar/ics';
 import { ukDay } from '../utils/dates';
@@ -24,13 +24,20 @@ export const calendarFeedRateLimit = rateLimit({
 });
 
 /*
+ * The budget a feed token belongs to. The token index only holds text tokens, so the query has to
+ * say it wants one or MongoDB won't use the index and reads every budget.
+ */
+export const budgetForToken = (token: string) =>
+  Budget.findOne({ 'calendarFeed.token': { $eq: token, $type: 'string' } });
+
+/*
  * The calendar feed: the budget's payments, paydays, renewals, note dates and debt-free dates as
  * an .ics file. Anyone with the address can read it, so it carries amounts only when asked to, and
  * an address that isn't a feed's gets the same answer as one that never was.
  */
 export const calendarFeed = async (req: Request, res: Response) => {
   const token = FEED_FILE.exec(String(req.params.file ?? ''))?.[1];
-  const budget = token ? await Budget.findOne({ 'calendarFeed.token': token }) : null;
+  const budget = token ? await budgetForToken(token) : null;
   if (!budget) {
     res.status(404).type('text/plain').send('Not found');
     return;
@@ -38,7 +45,7 @@ export const calendarFeed = async (req: Request, res: Response) => {
 
   try {
     const [payments, oneOffPayments, notes, payday] = await Promise.all([
-      RecurringPayment.find({ budget: budget._id }),
+      RecurringPayment.find({ budget: budget._id, ...IN_USE }),
       OneOffPayment.find({ budget: budget._id, paidAt: null }),
       Note.find({
         budget: budget._id,

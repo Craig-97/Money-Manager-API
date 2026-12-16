@@ -13,6 +13,10 @@ Needs Node 24 or later and a MongoDB database to use as the dev copy.
 
 The front end's dev server sends `/graphql` here through its proxy, and its `npm run start:local` starts this API and the app together when both repos are cloned side by side. `npm test` runs the Jest tests, and `npm run typecheck` checks the types.
 
+## Health check
+
+`GET /health` needs no sign-in. It returns `200 {"ok":true}` when the database answers a ping and `503 {"ok":false}` when it doesn't. Point the host's health check at it. If the database can't be reached when the server starts, it logs the failure and exits with code 1 rather than serving requests.
+
 ## Environment variables
 
 The settings are checked when the server starts. If a required one is missing or malformed, it logs which setting and why (never the value) and exits with code 1. In production `JWT_KEY`, `CLIENT_URL` and `MONGODB_CONNECTION_STRING` are required; `TRUST_PROXY` and `SMTP_HOST` log a warning when unset.

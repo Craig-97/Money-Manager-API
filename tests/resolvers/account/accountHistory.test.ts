@@ -1,4 +1,7 @@
 import mongoose from 'mongoose';
+import { Account } from '../../../models/account/Account';
+import { PaymentRecord } from '../../../models/payment/PaymentRecord';
+import { paymentRecordsFor } from '../../../resolvers/account/accountRecordResolvers';
 import {
   setupTestApp,
   teardownTestApp,
@@ -236,5 +239,111 @@ describe('account history', () => {
     await gql(DELETE, { id }, token);
 
     expect(await mongoose.model('AccountRecord').countDocuments({ account: id })).toBe(0);
+  });
+});
+
+describe('an account’s history among other budgets’ records', () => {
+  const record = (budget: unknown, account: unknown, createdAt: Date, extra = {}) => ({
+    budget,
+    account,
+    payment: { name: 'Bill', category: 'BILLS', type: 'EXPENSE' },
+    kind: 'PAID',
+    dates: [createdAt],
+    balanceChange: -10,
+    open: false,
+    createdAt,
+    ...extra
+  });
+  const at = (day: number) => new Date(Date.UTC(2030, 0, day));
+
+  const ownHistory = (body: Awaited<ReturnType<typeof gql>>): Change[] =>
+    body.data.budget.accounts.find((found: { name: string }) => found.name === 'Easy access')
+      ?.history ?? [];
+
+  it('lists its own payments, money moved in and out, newest first, and pages from the newest', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const savings = await addSavings(token, budgetId, 1000);
+    const other = await createUserWithBudget();
+    const otherSavings = await addSavings(other.token, other.budgetId, 1000);
+    const spare = new mongoose.Types.ObjectId();
+    await PaymentRecord.insertMany([
+      record(budgetId, savings, at(2), { balanceChange: -30 }),
+      record(budgetId, savings, at(4), {
+        balanceChange: -50,
+        transfer: { account: spare, amount: 50 }
+      }),
+      record(budgetId, spare, at(5), {
+        balanceChange: 0,
+        transfer: { account: savings, amount: 70 }
+      }),
+      record(budgetId, savings, at(6), { balanceChange: 0 }),
+      record(budgetId, spare, at(7)),
+      record(other.budgetId, otherSavings, at(3), { balanceChange: -999 })
+    ]);
+
+    const query = `query ($limit: Int, $year: Int) {
+      budget { accounts { name history(limit: $limit, year: $year) { kind change balanceAfter } } }
+    }`;
+    const all = await gql(query, { year: 2030 }, token);
+    const account = all.data.budget.accounts.find(
+      (found: { name: string }) => found.name === 'Easy access'
+    );
+    // The record that moved nothing and the other budget's records are left out
+    expect(account.history.map((change: Change) => [change.kind, change.change])).toEqual([
+      ['MOVE_IN', 70],
+      ['MOVE_OUT', -50],
+      ['PAYMENT', -30]
+    ]);
+
+    for (const limit of [1, 2, 3, 50]) {
+      const paged = await gql(query, { limit }, token);
+      const history = ownHistory(paged);
+      const expected = [...account.history, { kind: 'OPENING' }];
+      expect(history).toHaveLength(Math.min(limit, 4));
+      expect(history.map((change: Change) => change.kind)).toEqual(
+        expected.slice(0, Math.min(limit, 4)).map((change: Change) => change.kind)
+      );
+      expect(history.slice(0, 3)).toEqual(account.history.slice(0, limit));
+    }
+  });
+
+  it('orders changes saved at the same moment the same way in the year and newest views', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const savings = await addSavings(token, budgetId, 1000);
+    // As when several payments are marked paid in one request
+    await PaymentRecord.insertMany([
+      record(budgetId, savings, at(2), { balanceChange: -10 }),
+      record(budgetId, savings, at(2), { balanceChange: -20 }),
+      record(budgetId, savings, at(2), { balanceChange: -40 })
+    ]);
+    const query = `query ($limit: Int, $year: Int) {
+      budget { accounts { name history(limit: $limit, year: $year) { kind change balanceAfter } } }
+    }`;
+    const year = ownHistory(await gql(query, { year: 2030 }, token));
+    const newest = ownHistory(await gql(query, { limit: 2 }, token));
+    expect(year.map((change: Change) => change.change)).toEqual([-40, -20, -10]);
+    expect(newest).toEqual(year.slice(0, 2));
+  });
+
+  it('reads about as many payment records as it returns, whoever else has records', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const savings = await addSavings(token, budgetId, 1000);
+    const others = Array.from({ length: 5 }, () => new mongoose.Types.ObjectId());
+    await PaymentRecord.insertMany([
+      ...Array.from({ length: 5 }, (_, index) => record(budgetId, savings, at(index + 1))),
+      ...Array.from({ length: 600 }, (_, index) =>
+        record(others[index % 5], new mongoose.Types.ObjectId(), at((index % 28) + 1))
+      )
+    ]);
+    await PaymentRecord.syncIndexes();
+
+    const account = await Account.findById(savings).orFail();
+    const plan = await paymentRecordsFor(account, at(1))
+      .sort({ createdAt: -1 })
+      .explain('executionStats');
+    const stats = (plan as unknown as { executionStats: Record<string, number> }).executionStats;
+
+    expect(stats.nReturned).toBe(5);
+    expect(stats.totalDocsExamined).toBeLessThanOrEqual(10);
   });
 });
