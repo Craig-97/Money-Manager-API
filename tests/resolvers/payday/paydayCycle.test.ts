@@ -47,6 +47,33 @@ const SKIP = `mutation ($input: SkipRecurringPaymentsInput!) {
 // Dates come back through GraphQL String as epoch milliseconds
 const apiDate = (iso: string) => String(new Date(iso).getTime());
 
+/*
+ * Sets the date to shortly before these tests' payments start in 2030, so a payday then is the
+ * next one: skipping goes no further ahead than that. Only the date: timers carry on as usual.
+ */
+const setTodayBefore2030 = () => {
+  jest.useFakeTimers({
+    now: new Date('2029-12-15T12:00:00Z'),
+    advanceTimers: true,
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout'
+    ]
+  });
+};
+
 const paid = (...dates: string[]) => ({
   kind: 'PAID',
   dates: dates.map(apiDate)
@@ -758,6 +785,9 @@ describe('markPaymentsUnpaid', () => {
 });
 
 describe('skipRecurringPayments', () => {
+  beforeEach(setTodayBefore2030);
+  afterEach(() => jest.useRealTimers());
+
   it('skips the next date without touching the balance', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const netflix = await createPayment(token, budgetId, 'Netflix', '2030-01-31');
@@ -831,6 +861,42 @@ describe('skipRecurringPayments', () => {
     expect(errorCode(body)).toBe('BAD_USER_INPUT');
   });
 
+  it('skips up to a payday two years ahead, as yearly pay moved later can be', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const gym = await createPayment(token, budgetId, 'Gym', '2030-01-31', {
+      frequency: 'ANNUALLY'
+    });
+
+    const body = await skip(token, budgetId, [gym.id], '2031-12-15');
+
+    expect(body.errors).toBeUndefined();
+    expect(body.data.skipRecurringPayments.budget.recurringPayments[0]).toMatchObject({
+      nextDueDate: apiDate('2032-01-31'),
+      thisCycle: [skipped('2030-01-31', '2031-01-31')]
+    });
+  });
+
+  it('rejects an until further ahead than any payday, leaving the payment alone', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const cleaner = await createPayment(token, budgetId, 'Cleaner', '2030-01-07', {
+      frequency: 'WEEKLY'
+    });
+
+    for (const until of ['2032-02-01', '9999-12-31']) {
+      const body = await skip(token, budgetId, [cleaner.id], until);
+      expect(errorCode(body)).toBe('BAD_USER_INPUT');
+      expect(body.errors?.[0].extensions?.field).toBe('until');
+    }
+    const mine = await gql(
+      `query { budget { recurringPayments { nextDueDate thisCycle { kind } } } }`,
+      undefined,
+      token
+    );
+    expect(mine.data.budget.recurringPayments).toEqual([
+      { nextDueDate: apiDate('2030-01-07'), thisCycle: [] }
+    ]);
+  });
+
   it("refuses payments that aren't on the budget", async () => {
     const owner = await createUserWithBudget();
     const other = await createUserWithBudget();
@@ -868,6 +934,9 @@ describe('skipRecurringPayments', () => {
 
 // 2030-01-26 and 2030-02-02 are Saturdays; the budget's choice starts as the next working day
 describe('dates on a weekend', () => {
+  beforeEach(setTodayBefore2030);
+  afterEach(() => jest.useRealTimers());
+
   it('skips the dates that go out before until, wherever their weekend moves them', async () => {
     const { token, budgetId } = await createUserWithBudget();
     // Out on Monday 28 January, so not before it
