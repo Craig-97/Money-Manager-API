@@ -30,6 +30,15 @@ const CHANGE_PASSWORD = `mutation ($currentPassword: String!, $newPassword: Stri
   changePassword(currentPassword: $currentPassword, newPassword: $newPassword) { success }
 }`;
 
+// Written against what the PRs adding currentPassword to these two put in the schema. The limit
+// reads the request before Apollo does, so it counts them whether or not this schema has it yet
+const UPDATE_USER = `mutation ($input: UserDetailsInput!, $currentPassword: String) {
+  updateCurrentUser(input: $input, currentPassword: $currentPassword) { success }
+}`;
+const DELETE_USER = `mutation ($currentPassword: String) {
+  deleteCurrentUser(currentPassword: $currentPassword) { success }
+}`;
+
 const attempt = (query: string, variables: Record<string, unknown>) => gqlRaw(query, variables);
 
 const register = (i: number) =>
@@ -344,5 +353,77 @@ describe('password changes', () => {
     );
     expect(body.errors).toBeUndefined();
     expect(body.data.changePassword.success).toBe(true);
+  });
+});
+
+describe('current password checks', () => {
+  const details = { firstName: 'A', surname: 'B', email: 'other@example.com' };
+  const guessEmailChange = (token: string) =>
+    gqlRaw(UPDATE_USER, { input: details, currentPassword: 'wrong' }, token);
+  const guessDelete = (token: string) => gqlRaw(DELETE_USER, { currentPassword: 'wrong' }, token);
+  const guessChange = (token: string) =>
+    gqlRaw(CHANGE_PASSWORD, { currentPassword: 'wrong', newPassword: 'NewPassword1' }, token);
+
+  it('blocks email change guesses after 10 attempts', async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    for (let i = 0; i < 10; i++) expect((await guessEmailChange(token)).status).not.toBe(429);
+
+    const blocked = await guessEmailChange(token);
+    expect(blocked.status).toBe(429);
+    expect(errorCode(blocked.body)).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('blocks account deletion guesses after 10 attempts', async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    for (let i = 0; i < 10; i++) expect((await guessDelete(token)).status).not.toBe(429);
+
+    const blocked = await guessDelete(token);
+    expect(blocked.status).toBe(429);
+    expect(errorCode(blocked.body)).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('shares one budget with password changes', async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    for (let i = 0; i < 4; i++) await guessChange(token);
+    for (let i = 0; i < 3; i++) await guessEmailChange(token);
+    for (let i = 0; i < 3; i++) await guessDelete(token);
+
+    expect((await guessChange(token)).status).toBe(429);
+    expect((await guessEmailChange(token)).status).toBe(429);
+    expect((await guessDelete(token)).status).toBe(429);
+  });
+
+  it('counts each user separately', async () => {
+    const first = await createUserWithBudget({ withBudget: false });
+    const second = await createUserWithBudget({ withBudget: false });
+    for (let i = 0; i < 11; i++) await guessDelete(first.token);
+
+    expect((await guessDelete(second.token)).status).not.toBe(429);
+  });
+
+  it('leaves name-only edits alone, however many', async () => {
+    const { token, email } = await createUserWithBudget({ withBudget: false });
+    for (let i = 0; i < 15; i++) {
+      const response = await gqlRaw(UPDATE_USER, { input: { ...details, email } }, token);
+      expect(response.status).not.toBe(429);
+    }
+    // And they don't use up the password budget
+    expect((await guessChange(token)).status).not.toBe(429);
+  });
+
+  it('counts a password variable that falls back to a default', async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    const query = `mutation ($pw: String = "wrong") { deleteCurrentUser(currentPassword: $pw) { success } }`;
+    for (let i = 0; i < 10; i++) await gqlRaw(query, {}, token);
+
+    expect((await guessDelete(token)).status).toBe(429);
+  });
+
+  it('counts a request that repeats the field under aliases', async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    const query = aliased(10, () => 'deleteCurrentUser(currentPassword: "wrong") { success }');
+    await gqlRaw(query, {}, token);
+
+    expect((await guessDelete(token)).status).toBe(429);
   });
 });

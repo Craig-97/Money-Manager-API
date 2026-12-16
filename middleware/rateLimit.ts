@@ -13,11 +13,16 @@ import { authLog } from '../utils/logger';
 interface RootField {
   name: string;
   email?: string;
+  // Whether a currentPassword argument is given, so the call checks a password
+  checksPassword: boolean;
 }
 
 interface Limit {
   // Root fields this limit counts
   fields: string[];
+  // Root fields counted only when they check the current password. Left out, a call such as a
+  // name-only edit costs nothing
+  whenCheckingPassword?: string[];
   windowMs: number;
   limit: number;
   // What each attempt is counted against
@@ -45,8 +50,15 @@ const LIMITS: Limit[] = [
   },
   // Mass sign-ups, each of which costs a password hash
   { fields: ['registerAndLogin'], windowMs: HOUR, limit: 10, per: 'ip' },
-  // Guessing the current password from a signed-in session
-  { fields: ['changePassword'], windowMs: 15 * MINUTE, limit: 10, per: 'user' }
+  // Guessing the current password from a signed-in session. Changing the password, changing the
+  // email and deleting the account all check it, so they share one count
+  {
+    fields: ['changePassword'],
+    whenCheckingPassword: ['updateCurrentUser', 'deleteCurrentUser'],
+    windowMs: 15 * MINUTE,
+    limit: 10,
+    per: 'user'
+  }
 ];
 
 // The most root fields one request may call. Each of the app's operations calls one
@@ -102,13 +114,29 @@ const rootFields = (req: Request): RootField[] | undefined => {
 
   const fields: RootField[] = [];
   let selections = 0;
+  // The operation being read, for the defaults of its variables
+  let defaults = new Map<string, ValueNode>();
+  // A password counts as given unless it's null or a variable that's left out with no default
+  const isGiven = (value: ValueNode): boolean => {
+    if (value.kind === Kind.NULL) return false;
+    if (value.kind !== Kind.VARIABLE) return true;
+    const sent = vars[value.name.value];
+    if (sent !== undefined) return sent !== null;
+    const fallback = defaults.get(value.name.value);
+    return !!fallback && fallback.kind !== Kind.NULL;
+  };
   const read = (selectionSet: SelectionSetNode) => {
     for (const selection of selectionSet.selections) {
       if (++selections > MAX_ROOT_SELECTIONS) throw new TooManyRootFields();
       if (selection.kind === Kind.FIELD) {
         const emailArg = selection.arguments?.find(arg => arg.name.value === 'email');
         const email = emailArg && argumentValue(emailArg.value, vars);
-        fields.push({ name: selection.name.value, email: email?.trim().toLowerCase() });
+        const passwordArg = selection.arguments?.find(arg => arg.name.value === 'currentPassword');
+        fields.push({
+          name: selection.name.value,
+          email: email?.trim().toLowerCase(),
+          checksPassword: !!passwordArg && isGiven(passwordArg.value)
+        });
         if (fields.length > MAX_ROOT_FIELDS) throw new TooManyRootFields();
       } else if (selection.kind === Kind.INLINE_FRAGMENT) {
         read(selection.selectionSet);
@@ -120,7 +148,15 @@ const rootFields = (req: Request): RootField[] | undefined => {
   };
   // Apollo runs one operation of the document, but every one is counted
   for (const definition of document.definitions) {
-    if (definition.kind === Kind.OPERATION_DEFINITION) read(definition.selectionSet);
+    if (definition.kind !== Kind.OPERATION_DEFINITION) continue;
+    defaults = new Map(
+      (definition.variableDefinitions ?? []).flatMap(variable =>
+        variable.defaultValue
+          ? [[variable.variable.name.value, variable.defaultValue] as const]
+          : []
+      )
+    );
+    read(definition.selectionSet);
   }
   return fields;
 };
@@ -139,7 +175,7 @@ const sendError = (
     .json({ errors: [{ message, extensions }] });
 };
 
-const createCounter = ({ fields, windowMs, limit, per }: Limit) => {
+const createCounter = ({ fields, whenCheckingPassword = [], windowMs, limit, per }: Limit) => {
   const store = new MemoryStore();
   store.init({ windowMs } as Options);
   stores.add(store);
@@ -155,7 +191,10 @@ const createCounter = ({ fields, windowMs, limit, per }: Limit) => {
   // Counts each matching field. Returns the field and its reset time once one goes over the limit
   return async (req: Request, requested: RootField[]) => {
     for (const field of requested) {
-      if (!fields.includes(field.name)) continue;
+      const counted =
+        fields.includes(field.name) ||
+        (field.checksPassword && whenCheckingPassword.includes(field.name));
+      if (!counted) continue;
       const { totalHits, resetTime } = await store.increment(key(req, field));
       if (totalHits > limit) return { field, resetTime, per };
     }
