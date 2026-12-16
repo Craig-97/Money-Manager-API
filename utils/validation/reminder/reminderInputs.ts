@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PAYMENT_REMINDER_DAYS, RENEWAL_REMINDER_DAYS } from '../../../constants/reminder';
-import { isoDay } from '../common';
+import { isoDay, objectId } from '../common';
 
 const oneOf = (choices: readonly number[], what: string) =>
   z
@@ -29,6 +29,6 @@ export const remindersUpdate = z.looseObject({
   until: isoDay.nullish()
 });
 
-// Turning the calendar feed on or off and choosing what it carries. The switches are typed by
-// GraphQL already; the budget is checked against the signed-in user.
-export const calendarFeedUpdate = z.looseObject({ enabled: z.boolean().nullish() });
+// Turning the calendar feed on or off and choosing what it carries. Loose, so the switches (typed
+// by GraphQL already) come through untouched.
+export const calendarFeedUpdate = z.looseObject({ budgetId: objectId });

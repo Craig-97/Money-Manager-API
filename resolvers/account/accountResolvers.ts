@@ -425,11 +425,10 @@ const assignPaymentAccounts = async (
   return withTransaction(async session => {
     // Sequential: operations within a transaction session can't run in parallel
     for (const { recurringPaymentId, accountId } of payments) {
-      const payment = isValidObjectId(recurringPaymentId)
-        ? await RecurringPayment.findOne({ _id: recurringPaymentId, budget: budgetId }).session(
-            session
-          )
-        : null;
+      const payment = await RecurringPayment.findOne({
+        _id: recurringPaymentId,
+        budget: budgetId
+      }).session(session);
       if (!payment) throw RECURRING_PAYMENT_NOT_FOUND(recurringPaymentId);
       const account = accountId ?? null;
       await checkPaymentAccounts(

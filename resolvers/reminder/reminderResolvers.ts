@@ -115,7 +115,7 @@ const updateCalendarFeed = async (
   req: Request
 ) => {
   const budget = await loadBudget(input.budgetId, req);
-  parseInput(calendarFeedUpdate, input);
+  input = parseInput(calendarFeedUpdate, input);
 
   if (input.enabled === true && !budget.calendarFeed.token) {
     budget.set('calendarFeed.token', newFeedToken());
