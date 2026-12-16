@@ -307,6 +307,24 @@ describe('an account’s history among other budgets’ records', () => {
     }
   });
 
+  it('orders changes saved at the same moment the same way in the year and newest views', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const savings = await addSavings(token, budgetId, 1000);
+    // As when several payments are marked paid in one request
+    await PaymentRecord.insertMany([
+      record(budgetId, savings, at(2), { balanceChange: -10 }),
+      record(budgetId, savings, at(2), { balanceChange: -20 }),
+      record(budgetId, savings, at(2), { balanceChange: -40 })
+    ]);
+    const query = `query ($limit: Int, $year: Int) {
+      budget { accounts { name history(limit: $limit, year: $year) { kind change balanceAfter } } }
+    }`;
+    const year = ownHistory(await gql(query, { year: 2030 }, token));
+    const newest = ownHistory(await gql(query, { limit: 2 }, token));
+    expect(year.map((change: Change) => change.change)).toEqual([-40, -20, -10]);
+    expect(newest).toEqual(year.slice(0, 2));
+  });
+
   it('reads about as many payment records as it returns, whoever else has records', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const savings = await addSavings(token, budgetId, 1000);

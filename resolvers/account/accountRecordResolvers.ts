@@ -142,8 +142,11 @@ const loadChanges = async (account: AccountDocument, limit?: number): Promise<Ac
     stored: record.balanceAfter
   }));
 
+  // Newest first, and by id when saved at the same moment, as the database queries sort, so the
+  // year view and the newest-N view put the same changes in the same order
   const all = [...fromOwn, ...fromPayments].sort(
-    (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+    (a, b) =>
+      b.createdAt.getTime() - a.createdAt.getTime() || (b.id > a.id ? 1 : b.id < a.id ? -1 : 0)
   );
   let running = account.balance;
   return all.map(
