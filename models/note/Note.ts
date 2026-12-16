@@ -44,10 +44,6 @@ const noteSchema = new Schema<Note>(
 // Also speeds up duplicate content checks during creation
 noteSchema.index({ body: 1, budget: 1 }, { unique: true });
 
-// Used for quick lookups during edit/delete operations
-// Also helps with auth checks that need both ID and budget
-noteSchema.index({ _id: 1, budget: 1 });
-
 // Used for finding all notes belonging to a budget
 // Helps with budget population
 noteSchema.index({ budget: 1 });

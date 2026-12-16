@@ -168,12 +168,11 @@ export const accountsOf = async (budget: BudgetId, session?: ClientSession) =>
   ).toSorted((a, b) => listOrder(a) - listOrder(b));
 
 /* The bank balance on the dashboard: the accounts that count in free to spend, added up */
-export const countedBalance = async (budget: BudgetId) =>
+export const countedTotal = (accounts: { counts?: boolean; balance: number }[]) =>
   roundPence(
-    (await Account.find({ budget, counts: true }).exec()).reduce(
-      (total, account) => total + account.balance,
-      0
-    )
+    accounts
+      .filter(account => account.counts)
+      .reduce((total, account) => total + account.balance, 0)
   );
 
 /*
