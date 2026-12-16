@@ -7,7 +7,9 @@ import {
   errorCode,
   createUserWithBudget
 } from '../../helpers';
-import { ukDay } from '../../../utils/dates';
+import { gqlWithPaydaysOn } from '../../helpers/today';
+
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -370,13 +372,11 @@ describe('overdrawn balances: paying', () => {
 });
 
 describe('overdrawn balances: payday', () => {
-  const today = () => ukDay().toISOString().slice(0, 10);
-
   it('starts a cycle on a confirmed balance below zero', async () => {
     const { token, budgetId } = await createUserWithBudget();
-    const body = await gql(
+    const body = await gqlWithPaydaysOn(
       START,
-      { input: { budgetId, payday: today(), paidIntoBalance: -75.5, leftOver: [] } },
+      { input: { budgetId, payday: '2030-01-01', paidIntoBalance: -75.5, leftOver: [] } },
       token
     );
     expect(body.errors).toBeUndefined();
@@ -394,12 +394,12 @@ describe('overdrawn balances: payday', () => {
       kind: 'SPENDING',
       balance: 300
     });
-    const body = await gql(
+    const body = await gqlWithPaydaysOn(
       START,
       {
         input: {
           budgetId,
-          payday: today(),
+          payday: '2030-01-01',
           paidIntoBalance: 2000,
           accountBalances: [{ accountId: joint.id, balance: -42 }],
           leftOver: []
@@ -413,9 +413,9 @@ describe('overdrawn balances: payday', () => {
 
   it('rejects a confirmed balance beyond a billion overdrawn, starting nothing', async () => {
     const { token, budgetId } = await createUserWithBudget();
-    const body = await gql(
+    const body = await gqlWithPaydaysOn(
       START,
-      { input: { budgetId, payday: today(), paidIntoBalance: -1_000_000_001, leftOver: [] } },
+      { input: { budgetId, payday: '2030-01-01', paidIntoBalance: -1_000_000_001, leftOver: [] } },
       token
     );
     expect(errorCode(body)).toBe('BAD_USER_INPUT');

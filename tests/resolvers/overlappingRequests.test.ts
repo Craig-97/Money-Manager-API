@@ -6,7 +6,8 @@ import {
   clearDatabase,
   gql,
   errorCode,
-  createUserWithBudget
+  createUserWithBudget,
+  waitFor
 } from '../helpers';
 
 beforeAll(setupTestApp);
@@ -261,6 +262,7 @@ describe('password reset used twice', () => {
     const { email } = await createUserWithBudget({ withBudget: false });
     sendEmail.mockClear();
     await Promise.all([1, 2, 3].map(() => gql(REQUEST_RESET, { email })));
+    await waitFor(() => sendEmail.mock.calls.length === 3);
     expect(sendEmail).toHaveBeenCalledTimes(3);
     const tokens = sendEmail.mock.calls.map(
       ([mail]) => mail.text.match(/reset-password\?token=([a-f0-9]+)/)![1]
