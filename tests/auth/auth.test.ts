@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { dummyPasswordHash, PASSWORD_HASH_COST } from '../../resolvers/user/userResolvers';
@@ -31,7 +32,10 @@ describe('registerAndLogin / login', () => {
     expect(body.errors).toBeUndefined();
     const { token, tokenExpiration, user } = body.data.registerAndLogin;
     expect(token).toEqual(expect.any(String));
-    expect(tokenExpiration).toBe(1);
+    expect(tokenExpiration).toBe(0.25);
+    // The token itself runs out in 15 minutes, which is what tokenExpiration says
+    const { iat, exp } = jwt.decode(token) as { iat: number; exp: number };
+    expect(exp - iat).toBe(15 * 60);
     expect(user).toMatchObject({ email: 'a@example.com', firstName: 'Ann', surname: 'Lee' });
     expect(user.id).toEqual(expect.any(String));
   });
