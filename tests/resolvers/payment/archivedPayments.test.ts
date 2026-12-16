@@ -99,6 +99,7 @@ describe('deleting a payment that has records', () => {
       ids: [gym]
     });
     expect(await records().countDocuments()).toBe(1);
+    expect(await records().countDocuments({ open: true })).toBe(0);
     expect(await payments().countDocuments()).toBe(1);
     const after = await budgetOf(token);
     // The balance and the account's history are as they were, with the payment still named in it

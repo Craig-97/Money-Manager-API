@@ -204,6 +204,11 @@ const batchDeleteRecurringPayments = async (
       { _id: { $in: keep.map(payment => payment._id) }, ...IN_USE },
       { $set: { archivedAt: new Date() } }
     ).session(session);
+    // Its records are history from now on: nothing can be undone on a payment that's gone
+    await PaymentRecord.updateMany(
+      { recurringPayment: { $in: keep.map(payment => payment._id) }, open: true },
+      { $set: { open: false } }
+    ).session(session);
     const removed = await RecurringPayment.deleteMany({
       _id: { $in: remove.map(payment => payment._id) }
     }).session(session);
