@@ -49,6 +49,15 @@ export const teardownTestApp = async () => {
   await mongoose.disconnect();
 };
 
+// Waits for something that happens after a response has gone, like a reset email being sent
+export const waitFor = async (check: () => boolean, timeoutMs = 3000) => {
+  const start = Date.now();
+  while (!check()) {
+    if (Date.now() - start > timeoutMs) throw new Error('Timed out waiting');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+};
+
 export const clearDatabase = async () => {
   // Every test starts from a client that hasn't made any login or reset attempts
   resetRateLimits();

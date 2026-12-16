@@ -87,11 +87,11 @@ export const userTypeDefs = `
     """
     resetPassword(token: String!, password: String!): AuthData!
     """Change the signed-in user's name and email"""
-    updateCurrentUser(input: UserDetailsInput!): UserResponse!
+    updateCurrentUser(input: UserDetailsInput!, currentPassword: String): UserResponse!
     """Change the signed-in user's password; the current one has to be right"""
     changePassword(currentPassword: String!, newPassword: String!): UserResponse!
     """Delete the signed-in user and everything on their budget"""
-    deleteCurrentUser: UserResponse!
+    deleteCurrentUser(currentPassword: String): UserResponse!
     """Save the signed-in user's theme and accent; whatever is left out stays as it is"""
     updatePreferences(theme: ThemePreference, accent: String): UserResponse!
     """Record that the signed-in user has been offered the first-time tour"""

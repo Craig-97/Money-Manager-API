@@ -1,3 +1,6 @@
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { dummyPasswordHash, PASSWORD_HASH_COST } from '../../resolvers/user/userResolvers';
 import {
   setupTestApp,
   teardownTestApp,
@@ -55,7 +58,29 @@ describe('registerAndLogin / login', () => {
 
   it('rejects an unknown email', async () => {
     const body = await gql(LOGIN, { email: 'nobody@example.com', password: 'x' });
-    expect(errorCode(body)).toBe('USER_EMAIL_NOT_FOUND');
+    expect(errorCode(body)).toBe('INVALID_CREDENTIALS');
+  });
+
+  it('gives the same error for an unknown email as for a wrong password', async () => {
+    await gql(REGISTER, { input });
+    const wrongPassword = await gql(LOGIN, { email: input.email, password: 'wrong' });
+    const unknownEmail = await gql(LOGIN, { email: 'nobody@example.com', password: 'wrong' });
+    expect(unknownEmail.errors).toEqual(wrongPassword.errors);
+    expect(unknownEmail.errors![0].message).toBe('Email or password is incorrect');
+  });
+
+  it('makes the dummy hash at the same cost as real password hashes', async () => {
+    await gql(REGISTER, { input });
+    const stored = await mongoose.model('User').findOne({ email: input.email });
+    expect(bcrypt.getRounds(await dummyPasswordHash())).toBe(bcrypt.getRounds(stored.password));
+    expect(bcrypt.getRounds(await dummyPasswordHash())).toBe(PASSWORD_HASH_COST);
+  });
+
+  it('checks the password against a dummy hash when the email is unknown', async () => {
+    const compare = jest.spyOn(bcrypt, 'compare');
+    await gql(LOGIN, { email: 'nobody@example.com', password: 'wrong' });
+    expect(compare).toHaveBeenCalledTimes(1);
+    compare.mockRestore();
   });
 });
 

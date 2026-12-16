@@ -42,14 +42,20 @@ export const datesOutBefore = (
     date => goesOutOn(date, move) < until
   );
 
-/* What moves a budget's payments: the budget's choice and the payday region's bank holidays */
+/* What moves a budget's payments, given the bank holidays already fetched */
+export const movesWith = (budget: Pick<Budget, 'nonWorkingDay'>, holidays: BankHolidays) => ({
+  rule: budget.nonWorkingDay ?? NonWorkingDay.NEXT,
+  holidays
+});
+
+/*
+ * What moves a budget's payments: the budget's choice and the payday region's bank holidays.
+ * May fetch the holidays, so never call it inside a transaction: fetch first, then use movesWith.
+ */
 export const budgetMoves = async (
   budget: Pick<Budget, 'nonWorkingDay'>,
   payday: Pick<Payday, 'bankHolidayRegion'> | null | undefined
-) => ({
-  rule: budget.nonWorkingDay ?? NonWorkingDay.NEXT,
-  holidays: await bankHolidaysFor(payday?.bankHolidayRegion)
-});
+) => movesWith(budget, await bankHolidaysFor(payday?.bankHolidayRegion));
 
 /* How one payment's dates move: its own choice, or the budget's */
 export const moveOf = (

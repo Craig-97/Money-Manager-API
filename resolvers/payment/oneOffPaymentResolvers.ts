@@ -14,6 +14,7 @@ import {
   ownDocumentOrThrow,
   validateUniqueName,
   parseInput,
+  batchIds,
   newOneOff,
   oneOffInput
 } from '../../utils';
@@ -72,8 +73,9 @@ const updateOneOffPayment = async (
   return { oneOffPayment: currentPayment, success: true };
 };
 
-const batchDeleteOneOffPayments = async (_: unknown, { ids }: { ids: string[] }, req: Request) => {
+const batchDeleteOneOffPayments = async (_: unknown, args: { ids: string[] }, req: Request) => {
   checkAuth(req);
+  const { ids } = parseInput(batchIds, args);
 
   return withTransaction(async session => {
     // Verify all payments exist and belong to the user's budgets

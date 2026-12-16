@@ -65,10 +65,26 @@ export const budgetTypeDefs = `
     nonWorkingDay: NonWorkingDay
   }
 
+  """A recurring payment to mark paid, and the date being paid"""
+  input PayRecurringPaymentInput {
+    recurringPaymentId: ID!
+    """
+    The date being paid, as YYYY-MM-DD: the payment's nextDueDate as the app last read it. That's
+    the date its schedule gives, not the day it goes out after moving off a weekend or bank
+    holiday. Once that date has been paid or skipped, nothing changes, so sending it again is safe.
+    """
+    nextDueDate: String!
+  }
+
   input MarkPaymentsPaidInput {
     budgetId: ID!
-    """Each has its next date paid, and moves on to the date after"""
-    recurringPaymentIds: [ID!]!
+    """
+    Each has its next date paid, whichever that is by then. Kept for apps opened before
+    recurringPayments, which says which date is being paid and is safe to send again.
+    """
+    recurringPaymentIds: [ID!]
+    """Each has the date given paid, if it hasn't been already, and moves on to the date after"""
+    recurringPayments: [PayRecurringPaymentInput!]
     """Marked paid; they stay until the next payday, so paying can be undone"""
     oneOffPaymentIds: [ID!]!
   }

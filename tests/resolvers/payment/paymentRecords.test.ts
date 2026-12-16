@@ -3,13 +3,17 @@ import {
   setupTestApp,
   teardownTestApp,
   clearDatabase,
-  gql,
   errorCode,
   createUserWithBudget,
   GqlBody,
   Variables,
   debtInterestFrom
 } from '../../helpers';
+
+import { gqlWithPaydaysOn as gql } from '../../helpers/today';
+
+// Paydays in 2030 have come by the day the API thinks it is when they're started
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -460,22 +464,28 @@ describe('records follow their payment', () => {
     expect(updated.history).toEqual([expect.objectContaining({ kind: 'PAID', open: false })]);
   });
 
-  it('go when the payment is deleted', async () => {
+  it('stay when the payment is deleted, which keeps it out of sight rather than removing it', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const payment = await recurring(token, budgetId, { debt: card });
     await pay(token, budgetId, [payment.id]);
+    const before = await records().countDocuments();
 
     await gql(DELETE_RECURRING, { ids: [payment.id] }, token);
 
-    expect(await records().countDocuments()).toBe(0);
+    expect(await records().countDocuments()).toBe(before);
+    expect(await records().countDocuments({ recurringPayment: payment.id })).toBe(before);
   });
 
   it('go when the budget is deleted', async () => {
-    const { token, budgetId } = await createUserWithBudget();
+    const { token, budgetId, password } = await createUserWithBudget();
     const payment = await recurring(token, budgetId);
     await pay(token, budgetId, [payment.id]);
 
-    await gql(`mutation { deleteCurrentUser { success } }`, {}, token);
+    await gql(
+      `mutation ($p: String) { deleteCurrentUser(currentPassword: $p) { success } }`,
+      { p: password },
+      token
+    );
 
     expect(await records().countDocuments()).toBe(0);
   });
