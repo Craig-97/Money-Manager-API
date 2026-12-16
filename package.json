@@ -15,6 +15,7 @@
     "test": "jest",
     "db:copy": "tsx scripts/copyLiveToDev.ts",
     "db:emails": "tsx scripts/normalizeEmails.ts",
+    "db:payment-names": "tsx scripts/fixPaymentNames.ts",
     "lint:install": "npm ci --prefix tools/lint"
   },
   "keywords": [],

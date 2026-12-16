@@ -13,6 +13,7 @@ import {
   withTransaction,
   ownDocumentOrThrow,
   validateUniqueName,
+  saveWithUniqueName,
   parseInput,
   batchIds,
   newOneOff,
@@ -33,9 +34,10 @@ const createOneOffPayment = async (
     await validateUniqueName(payment.name, { budgetId, session });
     await checkPaymentAccounts(payment, { budget: budgetId, session });
 
-    const createdPayment = await new OneOffPayment({ ...payment, budget: budgetId }).save({
+    const createdPayment = await saveWithUniqueName(
+      new OneOffPayment({ ...payment, budget: budgetId }),
       session
-    });
+    );
 
     return { oneOffPayment: createdPayment, success: true };
   });
@@ -68,7 +70,7 @@ const updateOneOffPayment = async (
   }
 
   Object.assign(currentPayment, input).increment();
-  await currentPayment.save();
+  await saveWithUniqueName(currentPayment);
 
   return { oneOffPayment: currentPayment, success: true };
 };

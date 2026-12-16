@@ -46,6 +46,7 @@ import {
   BUDGET_UPDATE_FAILED,
   RECURRING_PAYMENT_NOT_FOUND,
   PAYMENT_NOT_FOUND,
+  PAYMENT_EXISTS,
   DEBT_NOT_TRACKED,
   OVERPAYMENT_TOO_LARGE,
   PAYMENT_RECORD_NOT_FOUND,
@@ -58,7 +59,8 @@ import {
   roundPence,
   withBalanceDate,
   withTransaction,
-  validateUniqueName,
+  firstRepeatedName,
+  saveWithUniqueName,
   parseInput,
   newBudget,
   budgetInput,
@@ -180,18 +182,17 @@ const createBudget = async (_: unknown, { input }: { input: CreateBudgetInput },
     user.budget = budget._id;
     await user.save({ session });
 
-    // Check for name conflicts for all payments
-    await Promise.all(
-      [...oneOffPayments, ...recurringPayments].map(payment =>
-        validateUniqueName(payment.name, { budgetId: budget._id, session })
-      )
+    // The budget is new, so the only names that can clash are the ones being set up together
+    const repeated = firstRepeatedName(
+      [...(oneOffPayments ?? []), ...(recurringPayments ?? [])].map(payment => payment.name)
     );
+    if (repeated) throw PAYMENT_EXISTS(repeated);
 
     // Sequential: operations within a transaction session can't run in parallel
     for (const payment of oneOffPayments ?? []) {
       const mapped = { ...payment, account: idOf(payment.account, 'account') };
       await checkPaymentAccounts(mapped, { budget: budget._id, session });
-      await new OneOffPayment({ ...mapped, budget: budget._id }).save({ session });
+      await saveWithUniqueName(new OneOffPayment({ ...mapped, budget: budget._id }), session);
     }
     const saved = [];
     for (const payment of recurringPayments ?? []) {
@@ -202,11 +203,14 @@ const createBudget = async (_: unknown, { input }: { input: CreateBudgetInput },
       };
       await checkPaymentAccounts(mapped, { budget: budget._id, session });
       saved.push(
-        await new RecurringPayment({
-          ...mapped,
-          debt: withBalanceDate(payment.debt),
-          budget: budget._id
-        }).save({ session })
+        await saveWithUniqueName(
+          new RecurringPayment({
+            ...mapped,
+            debt: withBalanceDate(payment.debt),
+            budget: budget._id
+          }),
+          session
+        )
       );
     }
     // Each debt's starting balance goes in its history
