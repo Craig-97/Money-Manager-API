@@ -484,11 +484,10 @@ const recordAlreadyPaid = async (
  */
 const payInto = async (
   payment: RecurringPaymentDocument,
-  { times = 1, amount: taken, session }: { times?: number; amount?: number; session: ClientSession }
+  { times, session }: { times: number; session: ClientSession }
 ): Promise<RecordTransfer | undefined> => {
   if (!payment.paysInto || !times) return undefined;
-  // What was paid, which for a debt's last payment is less than the usual amount
-  const amount = taken ?? roundPence(payment.amount * times);
+  const amount = roundPence(payment.amount * times);
   await moveMoney(payment.paysInto, { amount, session });
   return { account: payment.paysInto, amount };
 };
@@ -579,9 +578,9 @@ const markPaymentsPaid = async (
       // payment taken off
       const { paid, ...debt } = payment.debt ? payDebtOn(payment, [next]) : {};
       // The last payment of a debt takes only what's owed, interest included
-      const change = paid === undefined ? balanceChange(payment) : -paid;
+      const change = paid === undefined ? balanceChange(payment) : paid ? -paid : 0;
       const account = await accountFor(budgetId, { account: payment.account, session });
-      const transfer = await payInto(payment, { amount: paid, session });
+      const transfer = await payInto(payment, { times: 1, session });
       await handle(payment, PaymentRecordKind.PAID, [next], session, {
         balanceChange: change,
         account,

@@ -409,7 +409,7 @@ describe('paying a debt', () => {
 
     const budget = budgetOf(await markPaid(token, budgetId, payment.id), 'markPaymentsPaid');
 
-    // �30 and �12 of interest, less than the �100 payment
+    // £30 and £12 of interest, less than the £100 payment
     expect(budget.recurringPayments[0].debt.balance).toBe(0);
     expect(budget.bankBalance).toBe(958);
   });
