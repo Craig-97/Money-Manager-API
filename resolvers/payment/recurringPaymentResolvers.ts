@@ -19,6 +19,7 @@ import {
   ownDocumentOrThrow,
   withTransaction,
   validateUniqueName,
+  saveWithUniqueName,
   parseInput,
   newRecurring,
   recurringInput,
@@ -53,12 +54,15 @@ const createRecurringPayment = async (
       payment.account ??
       (payment.type === PaymentType.EXPENSE ? await expenseAccountOf(budgetId, session) : null);
 
-    const createdPayment = await new RecurringPayment({
-      ...payment,
-      account,
-      debt: withBalanceDate(payment.debt),
-      budget: budgetId
-    }).save({ session });
+    const createdPayment = await saveWithUniqueName(
+      new RecurringPayment({
+        ...payment,
+        account,
+        debt: withBalanceDate(payment.debt),
+        budget: budgetId
+      }),
+      session
+    );
     if (createdPayment.debt) await recordBalanceSet(createdPayment, null, session);
 
     return { recurringPayment: createdPayment, success: true };
@@ -158,7 +162,7 @@ const updateRecurringPayment = async (
     // save() rather than findOneAndUpdate, so the model works out the new due date when the
     // schedule changes, and closes the old schedule's records
     Object.assign(payment, fields).increment();
-    await payment.save({ session });
+    await saveWithUniqueName(payment, session);
     if (balanceSet) await recordBalanceSet(payment, previous, session);
 
     return { recurringPayment: payment, success: true };

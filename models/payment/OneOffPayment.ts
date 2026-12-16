@@ -1,6 +1,7 @@
 import mongoose, { Schema, Types, type HydratedDocument } from 'mongoose';
 import { PaymentCategory } from '../../constants/payment';
 import { PaymentType } from '../../constants/payment/paymentType';
+import { NAME_COLLATION } from '../../constants/payment/nameCollation';
 import { enumValues } from '../../utils/helpers/enumHelpers';
 import {
   reminderTimingSchema,
@@ -64,9 +65,12 @@ const OneOffPaymentSchema = new Schema<OneOffPayment>({
 });
 
 // Add indexes to the schema
-// Used to ensure unique payment names within a budget
+// Used to ensure unique payment names within a budget, whatever the case
 // Also speeds up duplicate name checks during creation
-OneOffPaymentSchema.index({ name: 1, budget: 1 }, { unique: true });
+OneOffPaymentSchema.index(
+  { budget: 1, name: 1 },
+  { unique: true, collation: NAME_COLLATION, name: 'budget_name_unique' }
+);
 
 // Used for finding all payments belonging to a budget
 // Helps with batch operations and budget population

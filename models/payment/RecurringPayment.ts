@@ -3,6 +3,7 @@ import { PaymentFrequency, PaymentCategory } from '../../constants/payment';
 import { PaymentType } from '../../constants/payment/paymentType';
 import { NonWorkingDay } from '../../constants/payment/nonWorkingDay';
 import { addDays, nextOccurrence, ukDay } from '../../utils/dates';
+import { NAME_COLLATION } from '../../constants/payment/nameCollation';
 import { enumValues } from '../../utils/helpers/enumHelpers';
 import { PaymentRecord } from './PaymentRecord';
 import {
@@ -173,6 +174,15 @@ recurringPaymentSchema.post('save', async function () {
 
 // Used for finding all recurring payments belonging to a budget
 recurringPaymentSchema.index({ budget: 1 });
+
+// Two payments in a budget can't share a name, whatever the case. archivedAt is in the key so a
+// payment that was deleted but kept for its history (archived, with a date) doesn't hold its name:
+// payments in use have no date, so they still can't clash, and a new one can reuse an archived
+// one's name. It makes no difference until payments can be archived.
+recurringPaymentSchema.index(
+  { budget: 1, name: 1, archivedAt: 1 },
+  { unique: true, collation: NAME_COLLATION, name: 'budget_name_unique' }
+);
 
 export const RecurringPayment = mongoose.model<RecurringPayment>(
   'RecurringPayment',
