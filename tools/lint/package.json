@@ -1,0 +1,12 @@
+{
+  "name": "money-manager-api-lint",
+  "private": true,
+  "description": "ESLint for the API, kept apart so it can use TypeScript 6 while the API uses TypeScript 7. Remove once typescript-eslint supports TypeScript 7: see README.md here.",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.76.0"
+  }
+}

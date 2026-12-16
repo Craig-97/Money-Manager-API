@@ -4,7 +4,6 @@ import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHt
 import express from 'express';
 import http from 'http';
 import cors from 'cors';
-import { json } from 'body-parser';
 import { databaseIsUp } from './db/mongodb';
 import { isAuth } from './middleware/isAuth';
 import { securityHeaders } from './middleware/securityHeaders';
@@ -73,7 +72,7 @@ export const createApp = async () => {
 
   app.use(
     '/graphql',
-    json(),
+    express.json(),
     createAuthRateLimit(),
     expressMiddleware(server, {
       context: async ({ req }) => {
