@@ -1,7 +1,7 @@
 import type { ClientSession, Types } from 'mongoose';
 import { NAME_COLLATION } from '../../../constants/payment/nameCollation';
 import { OneOffPayment } from '../../../models/payment/OneOffPayment';
-import { RecurringPayment } from '../../../models/payment/RecurringPayment';
+import { IN_USE, RecurringPayment } from '../../../models/payment/RecurringPayment';
 import { PAYMENT_EXISTS } from '../../errors';
 
 // No two payments in a budget, one-off or recurring, share a name, whatever the case. excludeId is
@@ -33,10 +33,12 @@ export const validateUniqueName = async (
     throw PAYMENT_EXISTS(name);
   }
 
-  // Check for existing recurring payment with same name
+  // Check for existing recurring payment with same name. A deleted one that was kept for its
+  // history doesn't count, so its name can be used again.
   const existingRecurringPayment = await RecurringPayment.findOne({
     name,
     budget: budgetId,
+    ...IN_USE,
     _id: { $ne: excludeId }
   })
     .collation(NAME_COLLATION)

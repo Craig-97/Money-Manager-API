@@ -4,7 +4,7 @@ import { PaymentType } from '../../constants/payment/paymentType';
 import { NoteRepeat } from '../../constants/note/noteRepeat';
 import { RATE_ENDS_USUAL_DAYS } from '../../constants/reminder';
 import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
-import { RecurringPayment } from '../../models/payment/RecurringPayment';
+import { IN_USE, RecurringPayment } from '../../models/payment/RecurringPayment';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
 import { Note } from '../../models/note/Note';
 import type {
@@ -21,6 +21,7 @@ import {
   validateUniqueName,
   saveWithUniqueName,
   parseInput,
+  batchIds,
   newRecurring,
   recurringInput,
   updatedRecurring,
@@ -32,7 +33,12 @@ import { latestOpenRecord, recordBalanceSet } from './paymentRecordResolvers';
 
 const findRecurringPayment = async (_: unknown, { id }: { id: string }, req: Request) => {
   checkAuth(req);
-  return ownDocumentOrThrow(RecurringPayment, { id, req, notFound: RECURRING_PAYMENT_NOT_FOUND });
+  return ownDocumentOrThrow(RecurringPayment, {
+    id,
+    req,
+    notFound: RECURRING_PAYMENT_NOT_FOUND,
+    filter: IN_USE
+  });
 };
 
 const createRecurringPayment = async (
@@ -78,7 +84,8 @@ const updateRecurringPayment = async (
   const payment = await ownDocumentOrThrow(RecurringPayment, {
     id,
     req,
-    notFound: RECURRING_PAYMENT_NOT_FOUND
+    notFound: RECURRING_PAYMENT_NOT_FOUND,
+    filter: IN_USE
   });
   input = parseInput(recurringInput, input);
 
@@ -169,16 +176,13 @@ const updateRecurringPayment = async (
   });
 };
 
-const batchDeleteRecurringPayments = async (
-  _: unknown,
-  { ids }: { ids: string[] },
-  req: Request
-) => {
+const batchDeleteRecurringPayments = async (_: unknown, args: { ids: string[] }, req: Request) => {
   checkAuth(req);
+  const { ids } = parseInput(batchIds, args);
 
   return withTransaction(async session => {
     // Verify all payments exist and belong to the user's budgets
-    const payments = await RecurringPayment.find({ _id: { $in: ids } }).session(session);
+    const payments = await RecurringPayment.find({ _id: { $in: ids }, ...IN_USE }).session(session);
     if (payments.length !== ids.length) {
       throw RECURRING_PAYMENTS_NOT_FOUND(ids);
     }
@@ -186,13 +190,34 @@ const batchDeleteRecurringPayments = async (
       await checkBudgetAccess(budget, req);
     }
 
-    const result = await RecurringPayment.deleteMany({ _id: { $in: ids } }).session(session);
-    if (result.deletedCount !== ids.length) {
+    // A payment with records is archived rather than deleted, so what it did to the balances, and
+    // the history that adds up to them, stays. It's left out of everything else from then on. One
+    // with no records has nothing to keep and is deleted.
+    const withRecords = new Set(
+      (
+        await PaymentRecord.distinct('recurringPayment', {
+          recurringPayment: { $in: ids }
+        }).session(session)
+      ).map(String)
+    );
+    const keep = payments.filter(payment => withRecords.has(String(payment._id)));
+    const remove = payments.filter(payment => !withRecords.has(String(payment._id)));
+    const archived = await RecurringPayment.updateMany(
+      { _id: { $in: keep.map(payment => payment._id) }, ...IN_USE },
+      { $set: { archivedAt: new Date() } }
+    ).session(session);
+    // Its records are history from now on: nothing can be undone on a payment that's gone
+    await PaymentRecord.updateMany(
+      { recurringPayment: { $in: keep.map(payment => payment._id) }, open: true },
+      { $set: { open: false } }
+    ).session(session);
+    const removed = await RecurringPayment.deleteMany({
+      _id: { $in: remove.map(payment => payment._id) }
+    }).session(session);
+    if (archived.modifiedCount + removed.deletedCount !== ids.length) {
       throw RECURRING_PAYMENT_DELETE_FAILED();
     }
-    // Deleting a payment takes its history with it. Notes about it stay, no longer linked; one that
-    // followed its dates keeps the next one, once.
-    await PaymentRecord.deleteMany({ recurringPayment: { $in: ids } }).session(session);
+    // Notes about it stay, no longer linked; one that followed its dates keeps the next one, once.
     for (const payment of payments) {
       await Note.updateMany(
         { payment: payment._id, repeat: NoteRepeat.WITH_PAYMENT },
@@ -201,7 +226,7 @@ const batchDeleteRecurringPayments = async (
     }
     await Note.updateMany({ payment: { $in: ids } }, { $set: { payment: null } }).session(session);
 
-    return { success: true, deletedCount: result.deletedCount, ids };
+    return { success: true, deletedCount: ids.length, ids };
   });
 };
 

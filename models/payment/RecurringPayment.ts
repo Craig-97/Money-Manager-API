@@ -63,6 +63,9 @@ export interface RecurringPayment {
   nonWorkingDay?: NonWorkingDay | null;
   // A logo shown in place of its letter, as a link to an image
   iconUrl?: string | null;
+  // Set when it was deleted but has records: kept so they still add up, and left out of everything
+  // else. None (or missing, on older payments) means it's in use.
+  archivedAt?: Date | null;
 }
 
 const debtSchema = new Schema<Debt>(
@@ -139,7 +142,8 @@ const recurringPaymentSchema = new Schema<RecurringPayment>({
   account: { type: Schema.Types.ObjectId, ref: 'Account', default: null },
   paysInto: { type: Schema.Types.ObjectId, ref: 'Account', default: null },
   nonWorkingDay: { type: String, enum: enumValues(NonWorkingDay), default: null },
-  iconUrl: { type: String, default: null }
+  iconUrl: { type: String, default: null },
+  archivedAt: { type: Date, default: null }
 });
 
 /*
@@ -172,8 +176,12 @@ recurringPaymentSchema.post('save', async function () {
   ).session(this.$session() ?? null);
 });
 
-// Used for finding all recurring payments belonging to a budget
-recurringPaymentSchema.index({ budget: 1 });
+// Used for finding a budget's recurring payments, in use ones or all of them
+recurringPaymentSchema.index({ budget: 1, archivedAt: 1 });
+
+// What every read of the payments in use filters on. null also matches payments from before this
+// field, which don't have it.
+export const IN_USE = { archivedAt: null } as const;
 
 // Two payments in a budget can't share a name, whatever the case. archivedAt is in the key so a
 // payment that was deleted but kept for its history (archived, with a date) doesn't hold its name:
