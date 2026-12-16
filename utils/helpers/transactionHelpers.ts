@@ -14,6 +14,7 @@ export const withTransaction = async <T>(
     await session.abortTransaction();
     throw error;
   } finally {
-    await session.endSession();
+    // Awaited so a failure can't go unhandled, but it must not hide the error from the operations
+    await session.endSession().catch(() => undefined);
   }
 };
