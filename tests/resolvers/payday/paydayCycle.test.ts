@@ -2,13 +2,17 @@ import {
   setupTestApp,
   teardownTestApp,
   clearDatabase,
-  gql,
   errorCode,
   createUserWithBudget,
   debtInterestFrom
 } from '../../helpers';
 import mongoose from 'mongoose';
 import { nextOccurrence, ukDay } from '../../../utils/dates';
+
+import { gqlWithPaydaysOn as gql } from '../../helpers/today';
+
+// Paydays in 2030 have come by the day the API thinks it is when they're started
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -291,6 +295,74 @@ describe('a new budget', () => {
   });
 });
 
+// Sets when the budget's current cycle started, which a new budget has as today
+const cycleStartedOn = (budgetId: string, day: string) =>
+  mongoose.model('Budget').updateOne({ _id: budgetId }, { cycleStartedOn: new Date(day) });
+
+describe('which payday can be started', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const day = (offset: number) =>
+    new Date(ukDay().getTime() + offset * DAY).toISOString().slice(0, 10);
+  const startOn = (token: string, budgetId: string, payday: string, paidIntoBalance = 2500) =>
+    gql(START, { input: { budgetId, payday, paidIntoBalance, leftOver: [] } }, token);
+  const balanceOf = async (token: string) =>
+    (await gql('query { budget { bankBalance cycleStartedOn } }', {}, token)).data.budget;
+
+  it('starts a normal payday, today or a few days ago', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await cycleStartedOn(budgetId, day(-31));
+
+    const late = await startOn(token, budgetId, day(-3), 1800);
+    expect(late.errors).toBeUndefined();
+    expect(late.data.startPaydayCycle.budget).toMatchObject({
+      bankBalance: 1800,
+      cycleStartedOn: apiDate(day(-3))
+    });
+
+    const today = await startOn(token, budgetId, day(0), 2500);
+    expect(today.errors).toBeUndefined();
+    expect(today.data.startPaydayCycle.budget.bankBalance).toBe(2500);
+  });
+
+  it.each([
+    ['2019-01-31', 'PAYDAY_ALREADY_STARTED'],
+    ['9999-12-31', 'PAYDAY_IN_FUTURE']
+  ])('refuses %s without changing the balance', async (payday, code) => {
+    const { token, budgetId } = await createUserWithBudget();
+    await cycleStartedOn(budgetId, day(-31));
+    const before = await balanceOf(token);
+
+    const body = await startOn(token, budgetId, payday);
+
+    expect(errorCode(body)).toBe(code);
+    expect(await balanceOf(token)).toEqual(before);
+  });
+
+  it('refuses tomorrow', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await cycleStartedOn(budgetId, day(-31));
+
+    expect(errorCode(await startOn(token, budgetId, day(1)))).toBe('PAYDAY_IN_FUTURE');
+  });
+
+  it('refuses a second start for the same payday, as from a tab left open', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await cycleStartedOn(budgetId, day(-31));
+    expect((await startOn(token, budgetId, day(-2), 1800)).errors).toBeUndefined();
+    const stale = await startOn(token, budgetId, day(-2), 999);
+
+    expect(errorCode(stale)).toBe('PAYDAY_ALREADY_STARTED');
+    expect((await balanceOf(token)).bankBalance).toBe(1800);
+  });
+
+  it('refuses a payday before the current cycle started', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await cycleStartedOn(budgetId, day(-10));
+
+    expect(errorCode(await startOn(token, budgetId, day(-20)))).toBe('PAYDAY_ALREADY_STARTED');
+  });
+});
+
 describe('startPaydayCycle', () => {
   it('sets the balance and moves on left-over payments that are paid or skipped', async () => {
     const { token, budgetId } = await createUserWithBudget();
@@ -494,6 +566,7 @@ describe('startPaydayCycle', () => {
 
     it('records payments that already went out since payday as paid in the new cycle, so they can be undone', async () => {
       const { token, budgetId } = await createUserWithBudget();
+      await cycleStartedOn(budgetId, '2020-01-01');
       // Due yesterday and not yet marked paid
       // Days from today, so on the day it's due whatever day that is
       const gym = await createPayment(token, budgetId, 'Gym', day(-8), {
@@ -529,6 +602,7 @@ describe('startPaydayCycle', () => {
 
     it('marks one-off payments that already went out as paid without changing the balance', async () => {
       const { token, budgetId } = await createUserWithBudget();
+      await cycleStartedOn(budgetId, '2020-01-01');
       const created = await gql(
         `mutation ($input: CreateOneOffPaymentInput!) { createOneOffPayment(input: $input) { oneOffPayment { id } } }`,
         {

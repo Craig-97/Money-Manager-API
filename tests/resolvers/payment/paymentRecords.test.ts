@@ -3,13 +3,17 @@ import {
   setupTestApp,
   teardownTestApp,
   clearDatabase,
-  gql,
   errorCode,
   createUserWithBudget,
   GqlBody,
   Variables,
   debtInterestFrom
 } from '../../helpers';
+
+import { gqlWithPaydaysOn as gql } from '../../helpers/today';
+
+// Paydays in 2030 have come by the day the API thinks it is when they're started
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);

@@ -43,6 +43,8 @@ import {
   PAYMENT_RECORD_NOT_FOUND,
   PAYMENT_RECORD_CLOSED,
   ACCOUNT_NOT_ALLOWED,
+  PAYDAY_ALREADY_STARTED,
+  PAYDAY_IN_FUTURE,
   PAYMENT_DATE_CHANGED,
   budgetOrThrow,
   roundPence,
@@ -267,6 +269,12 @@ const startPaydayCycle = async (
 
     const cycleStart = new Date(payday);
     const today = ukDay();
+    // A payday is started once, in order: not before it has come, nor when it (or a later one) is
+    // already started, as the balances here would replace newer ones
+    if (cycleStart > today) throw PAYDAY_IN_FUTURE();
+    if (budget.cycleStartedOn && cycleStart <= budget.cycleStartedOn) {
+      throw PAYDAY_ALREADY_STARTED();
+    }
     const payments = await RecurringPayment.find({ budget: budgetId }).session(session);
     // Whether a date fell before payday, or has gone out by today, is decided by when it goes out
     const moves = await budgetMoves(
