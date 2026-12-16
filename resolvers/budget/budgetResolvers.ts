@@ -12,6 +12,7 @@ import { Note } from '../../models/note/Note';
 import { OneOffPayment, type OneOffPaymentDocument } from '../../models/payment/OneOffPayment';
 import { Payday } from '../../models/payday/Payday';
 import {
+  IN_USE,
   RecurringPayment,
   type RecurringPaymentDocument
 } from '../../models/payment/RecurringPayment';
@@ -286,7 +287,7 @@ const startPaydayCycle = async (
     if (budget.cycleStartedOn && cycleStart <= budget.cycleStartedOn) {
       throw PAYDAY_ALREADY_STARTED();
     }
-    const payments = await RecurringPayment.find({ budget: budgetId }).session(session);
+    const payments = await RecurringPayment.find({ budget: budgetId, ...IN_USE }).session(session);
     // Whether a date fell before payday, or has gone out by today, is decided by when it goes out
     const moves = movesWith(budget, holidays);
     const outcomes = new Map(
@@ -420,7 +421,8 @@ const changeRecurringPayments = (
     await writes.load();
     const found = await RecurringPayment.find({
       _id: { $in: recurringPaymentIds },
-      budget: budgetId
+      budget: budgetId,
+      ...IN_USE
     }).session(session);
     const payments = new Map(found.map(payment => [payment.id, payment]));
 
@@ -834,7 +836,11 @@ const budgetFields = {
     OneOffPayment.find({ budget: budget._id }).sort(byAmount).exec(),
   // With this cycle's pays and skips loaded in one go, for their thisCycle field
   recurringPayments: async (budget: BudgetDocument) =>
-    withThisCycle(await RecurringPayment.find({ budget: budget._id }).sort(byAmount).exec()),
+    withThisCycle(
+      await RecurringPayment.find({ budget: budget._id, ...IN_USE })
+        .sort(byAmount)
+        .exec()
+    ),
   notes: (budget: BudgetDocument) => Note.find({ budget: budget._id }).exec(),
   payday: (budget: BudgetDocument) => Payday.findOne({ budget: budget._id }).exec()
 };

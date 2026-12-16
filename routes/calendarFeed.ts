@@ -5,7 +5,7 @@ import { Budget } from '../models/budget/Budget';
 import { Note } from '../models/note/Note';
 import { Payday } from '../models/payday/Payday';
 import { OneOffPayment } from '../models/payment/OneOffPayment';
-import { RecurringPayment } from '../models/payment/RecurringPayment';
+import { IN_USE, RecurringPayment } from '../models/payment/RecurringPayment';
 import { calendarEvents } from '../utils/calendar/calendarEvents';
 import { writeCalendar } from '../utils/calendar/ics';
 import { ukDay } from '../utils/dates';
@@ -45,7 +45,7 @@ export const calendarFeed = async (req: Request, res: Response) => {
 
   try {
     const [payments, oneOffPayments, notes, payday] = await Promise.all([
-      RecurringPayment.find({ budget: budget._id }),
+      RecurringPayment.find({ budget: budget._id, ...IN_USE }),
       OneOffPayment.find({ budget: budget._id, paidAt: null }),
       Note.find({
         budget: budget._id,

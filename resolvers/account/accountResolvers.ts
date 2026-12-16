@@ -8,7 +8,7 @@ import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
 import { Account, type AccountInterest } from '../../models/account/Account';
 import { AccountRecord } from '../../models/account/AccountRecord';
 import { OneOffPayment } from '../../models/payment/OneOffPayment';
-import { RecurringPayment } from '../../models/payment/RecurringPayment';
+import { IN_USE, RecurringPayment } from '../../models/payment/RecurringPayment';
 import type {
   AccountInterestInput,
   AssignPaymentAccountsInput,
@@ -428,9 +428,11 @@ const assignPaymentAccounts = async (
     // Sequential: operations within a transaction session can't run in parallel
     for (const { recurringPaymentId, accountId } of payments) {
       const payment = isValidObjectId(recurringPaymentId)
-        ? await RecurringPayment.findOne({ _id: recurringPaymentId, budget: budgetId }).session(
-            session
-          )
+        ? await RecurringPayment.findOne({
+            _id: recurringPaymentId,
+            budget: budgetId,
+            ...IN_USE
+          }).session(session)
         : null;
       if (!payment) throw RECURRING_PAYMENT_NOT_FOUND(recurringPaymentId);
       const account = accountId ?? null;
