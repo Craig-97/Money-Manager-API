@@ -1,0 +1,124 @@
+import mongoose from 'mongoose';
+import {
+  setupTestApp,
+  teardownTestApp,
+  clearDatabase,
+  createUserWithBudget,
+  gql
+} from '../../helpers';
+
+beforeAll(setupTestApp);
+afterAll(teardownTestApp);
+beforeEach(clearDatabase);
+
+const CREATE = `mutation ($input: CreateRecurringPaymentInput!) {
+  createRecurringPayment(input: $input) { recurringPayment { id } }
+}`;
+const PAID = `mutation ($input: MarkPaymentsPaidInput!) {
+  markPaymentsPaid(input: $input) { budget { bankBalance } }
+}`;
+const UNPAID = `mutation ($input: MarkPaymentsUnpaidInput!) {
+  markPaymentsUnpaid(input: $input) { budget { bankBalance } }
+}`;
+
+// Counts the calls Mongoose makes to the database while `run` goes
+const countCalls = async (run: () => Promise<unknown>) => {
+  let calls = 0;
+  mongoose.set('debug', () => {
+    calls += 1;
+  });
+  try {
+    await run();
+  } finally {
+    mongoose.set('debug', false);
+  }
+  return calls;
+};
+
+const setUp = async (count: number) => {
+  const { token, budgetId } = await createUserWithBudget();
+  const ids: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const body = await gql(
+      CREATE,
+      {
+        input: {
+          budgetId,
+          name: `Payment ${i}`,
+          amount: 10,
+          category: 'BILLS',
+          frequency: 'MONTHLY',
+          type: 'EXPENSE',
+          firstPaymentDate: '2030-01-31'
+        }
+      },
+      token
+    );
+    ids.push(body.data.createRecurringPayment.recurringPayment.id);
+  }
+  return { token, budgetId, ids };
+};
+
+describe('database calls for paying and undoing payments', () => {
+  it('does not grow with the number of payments marked paid', async () => {
+    const counts: number[] = [];
+    for (const size of [1, 10, 20]) {
+      await clearDatabase();
+      const { token, budgetId, ids } = await setUp(size);
+      counts.push(
+        await countCalls(async () => {
+          const body = await gql(
+            PAID,
+            { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } },
+            token
+          );
+          expect(body.errors).toBeUndefined();
+        })
+      );
+    }
+    // The same number of calls for 1, 10 or 20 payments (the reads after it add a few more)
+    expect(counts[1]).toBe(counts[0]);
+    expect(counts[2]).toBe(counts[0]);
+  });
+
+  it('does not grow with the number of payments marked unpaid', async () => {
+    const counts: number[] = [];
+    for (const size of [1, 10, 20]) {
+      await clearDatabase();
+      const { token, budgetId, ids } = await setUp(size);
+      await gql(
+        PAID,
+        { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } },
+        token
+      );
+      counts.push(
+        await countCalls(async () => {
+          const body = await gql(
+            UNPAID,
+            { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } },
+            token
+          );
+          expect(body.errors).toBeUndefined();
+        })
+      );
+    }
+    expect(counts[1]).toBe(counts[0]);
+    expect(counts[2]).toBe(counts[0]);
+  });
+
+  it('still skips a payment twice when its id is sent twice', async () => {
+    const { token, budgetId, ids } = await setUp(1);
+    const body = await gql(
+      `mutation ($input: SkipRecurringPaymentsInput!) {
+        skipRecurringPayments(input: $input) {
+          budget { recurringPayments { nextDueDate thisCycle { kind dates } } }
+        }
+      }`,
+      { input: { budgetId, recurringPaymentIds: [ids[0], ids[0]] } },
+      token
+    );
+    const [payment] = body.data.skipRecurringPayments.budget.recurringPayments;
+    expect(payment.thisCycle).toHaveLength(2);
+    expect(payment.nextDueDate).toBe(String(new Date('2030-03-31').getTime()));
+  });
+});

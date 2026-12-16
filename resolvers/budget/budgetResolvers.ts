@@ -65,13 +65,12 @@ import {
   occurrencesBefore,
   ukDay
 } from '../../utils';
+import { BatchedWrites, directWrites, type Writes } from '../payment/paymentWrites';
 import {
-  accountFor,
   accountsOf,
   checkPaymentAccounts,
   recordPaymentAccounts,
   countedBalance,
-  moveMoney,
   paidIntoAccountOf,
   setBalance,
   setBalances,
@@ -79,7 +78,7 @@ import {
 } from '../account/accountResolvers';
 import { recordOpeningBalance } from '../account/accountRecordResolvers';
 import {
-  latestOpenRecord,
+  latestOpenRecords,
   recordBalanceSet,
   snapshotOf,
   withThisCycle
@@ -300,6 +299,7 @@ const startPaydayCycle = async (
       dueDate: { $lt: cycleStart }
     }).session(session);
 
+    const writes = directWrites(session);
     // Sequential: operations within a transaction session can't run in parallel
     for (const payment of payments) {
       let changed = false;
@@ -315,8 +315,8 @@ const startPaydayCycle = async (
         const dates = datesOutBefore(payment, { from: next, until: cycleStart, move });
         changed =
           outcome === LeftOverOutcome.PAID
-            ? await recordAlreadyPaid(payment, { dates, session, open: false })
-            : await handle(payment, PaymentRecordKind.SKIPPED, dates, session, {
+            ? await recordAlreadyPaid(payment, { dates, writes, open: false })
+            : await handle(payment, PaymentRecordKind.SKIPPED, dates, writes, {
                 balanceChange: 0,
                 open: false
               });
@@ -325,7 +325,7 @@ const startPaydayCycle = async (
       const after = payment.nextDueDate;
       if (goneOut.has(payment.id) && after && goesOutOn(after, move) >= cycleStart) {
         const dates = datesOutBefore(payment, { from: after, until: addDays(today, 1), move });
-        if (await recordAlreadyPaid(payment, { dates, session, open: true })) changed = true;
+        if (await recordAlreadyPaid(payment, { dates, writes, open: true })) changed = true;
       }
       if (!changed) continue;
       payment.increment();
@@ -335,7 +335,7 @@ const startPaydayCycle = async (
     for (const id of alreadyPaid?.oneOffPaymentIds ?? []) {
       const payment = await oneOffInBudget(id, { budgetId, session });
       if (payment.paidAt) continue;
-      await payOneOff(payment, { balanceChange: 0, session });
+      await payOneOff(payment, { balanceChange: 0, writes });
     }
 
     // The balances the user confirmed go on last, over anything moved into accounts above
@@ -373,53 +373,60 @@ const movesOf = async (budgetId: string) => {
 
 /* Moves an account's balance; none means the one pay lands in */
 const moveOn = async (
-  budgetId: string,
-  { account, amount, session }: { account: AccountId; amount: number; session: ClientSession }
+  writes: BatchedWrites,
+  { account, amount }: { account: AccountId; amount: number }
 ) => {
   if (!amount) return;
-  await moveMoney(await accountFor(budgetId, { account, session }), { amount, session });
+  await writes.move(writes.accountFor(account), amount);
 };
 
 /*
  * Pays, skips or undoes some of a budget's recurring payments in one transaction. `change`
- * updates a payment, writing or removing its records in the same session, and returns what it
- * does to the balance, or null when it leaves the payment alone.
+ * updates a payment, writing or removing its records through `writes`, and returns what it does
+ * to the balance, or null when it leaves the payment alone. The payments and accounts are read
+ * once, changed in memory and written together at the end, so the number of database calls
+ * doesn't grow with the number of payments.
  */
 const changeRecurringPayments = (
   budgetId: string,
   recurringPaymentIds: string[],
   change: (
     payment: RecurringPaymentDocument,
-    session: ClientSession
+    writes: BatchedWrites
   ) => Promise<BalanceEffect | null>,
   // Further work in the same transaction, moving balances itself
-  more?: (session: ClientSession) => Promise<void>
+  more?: (writes: BatchedWrites) => Promise<void>
 ) =>
   withTransaction(async session => {
     const budget = await budgetOrThrow(budgetId, session);
+    const writes = new BatchedWrites(session, budgetId);
+    await writes.load();
+    const found = await RecurringPayment.find({
+      _id: { $in: recurringPaymentIds },
+      budget: budgetId
+    }).session(session);
+    const payments = new Map(found.map(payment => [payment.id, payment]));
 
-    // Sequential: operations within a transaction session can't run in parallel
+    // In order, so a payment that's wrong stops the rest as it did when each was done in turn
     for (const id of recurringPaymentIds) {
-      const payment = await RecurringPayment.findOne({
-        _id: id,
-        budget: budgetId
-      }).session(session);
+      const payment = payments.get(id);
       if (!payment) {
         throw RECURRING_PAYMENT_NOT_FOUND(id);
       }
-      const effect = await change(payment, session);
+      const effect = await change(payment, writes);
       if (effect === null) continue;
       const { amount, account } =
         typeof effect === 'number' ? { amount: effect, account: payment.account } : effect;
-      await moveOn(budgetId, { account, amount, session });
+      await moveOn(writes, { account, amount });
       payment.increment();
-      await payment.save({ session });
+      writes.save(payment);
     }
 
-    if (more) await more(session);
+    if (more) await more(writes);
 
     budget.increment();
     await budget.save({ session });
+    await writes.flush();
 
     return { budget, success: true };
   });
@@ -432,7 +439,7 @@ const handle = async (
   payment: RecurringPaymentDocument,
   kind: typeof PaymentRecordKind.PAID | typeof PaymentRecordKind.SKIPPED,
   dates: Date[],
-  session: ClientSession,
+  writes: Writes,
   paid: {
     balanceChange: number;
     // The account balanceChange went on
@@ -443,14 +450,16 @@ const handle = async (
   } = { balanceChange: 0 }
 ) => {
   if (!dates.length) return false;
-  await new PaymentRecord({
-    budget: payment.budget,
-    recurringPayment: payment._id,
-    payment: snapshotOf(payment),
-    kind,
-    dates,
-    ...paid
-  }).save({ session });
+  await writes.add(
+    new PaymentRecord({
+      budget: payment.budget,
+      recurringPayment: payment._id,
+      payment: snapshotOf(payment),
+      kind,
+      dates,
+      ...paid
+    })
+  );
   payment.nextDueDate = nextOccurrence(payment, addDays(dates[dates.length - 1], 1));
   // A debt paid to nothing has no more payments to make; undoing brings its date back
   if (kind === PaymentRecordKind.PAID && payment.debt && paid.debt?.balanceAfter === 0) {
@@ -466,11 +475,11 @@ const handle = async (
  */
 const recordAlreadyPaid = async (
   payment: RecurringPaymentDocument,
-  { dates, session, open }: { dates: Date[]; session: ClientSession; open: boolean }
+  { dates, writes, open }: { dates: Date[]; writes: Writes; open: boolean }
 ) => {
   const { paid, ...debt } = payment.debt && dates.length ? payDebtOn(payment, dates) : {};
-  const transfer = await payInto(payment, { times: dates.length, session });
-  return handle(payment, PaymentRecordKind.PAID, dates, session, {
+  const transfer = await payInto(payment, { times: dates.length, writes });
+  return handle(payment, PaymentRecordKind.PAID, dates, writes, {
     balanceChange: 0,
     debt: paid === undefined ? undefined : (debt as RecordDebt),
     transfer,
@@ -484,12 +493,30 @@ const recordAlreadyPaid = async (
  */
 const payInto = async (
   payment: RecurringPaymentDocument,
-  { times, session }: { times: number; session: ClientSession }
+  { times, writes }: { times: number; writes: Writes }
 ): Promise<RecordTransfer | undefined> => {
   if (!payment.paysInto || !times) return undefined;
   const amount = roundPence(payment.amount * times);
-  await moveMoney(payment.paysInto, { amount, session });
+  await writes.move(payment.paysInto, amount);
   return { account: payment.paysInto, amount };
+};
+
+/* The budget's one-offs with these ids, read once; one that isn't there is not found */
+const oneOffsInBudget = async (
+  ids: string[],
+  { budgetId, writes }: { budgetId: string; writes: BatchedWrites }
+) => {
+  const found = await OneOffPayment.find({ _id: { $in: ids }, budget: budgetId }).session(
+    writes.session
+  );
+  const byId = new Map(found.map(payment => [payment.id, payment]));
+  return (id: string) => {
+    const payment = byId.get(id);
+    if (!payment) {
+      throw PAYMENT_NOT_FOUND(id);
+    }
+    return payment;
+  };
 };
 
 /* A one-off in the budget, or not found */
@@ -513,21 +540,23 @@ const payOneOff = async (
   {
     balanceChange,
     account,
-    session
-  }: { balanceChange: number; account?: Types.ObjectId; session: ClientSession }
+    writes
+  }: { balanceChange: number; account?: Types.ObjectId; writes: Writes }
 ) => {
-  await new PaymentRecord({
-    budget: payment.budget,
-    oneOffPayment: payment._id,
-    payment: snapshotOf(payment),
-    kind: PaymentRecordKind.PAID,
-    dates: [payment.dueDate ?? ukDay()],
-    balanceChange,
-    account
-  }).save({ session });
+  await writes.add(
+    new PaymentRecord({
+      budget: payment.budget,
+      oneOffPayment: payment._id,
+      payment: snapshotOf(payment),
+      kind: PaymentRecordKind.PAID,
+      dates: [payment.dueDate ?? ukDay()],
+      balanceChange,
+      account
+    })
+  );
   payment.paidAt = new Date();
   payment.increment();
-  await payment.save({ session });
+  await writes.save(payment);
 };
 
 /*
@@ -565,7 +594,7 @@ const markPaymentsPaid = async (
   return changeRecurringPayments(
     budgetId,
     [...dates.keys()],
-    async (payment, session) => {
+    async (payment, writes) => {
       const next = payment.nextDueDate;
       // Nothing to pay once it has ended
       if (!next) return null;
@@ -579,9 +608,9 @@ const markPaymentsPaid = async (
       const { paid, ...debt } = payment.debt ? payDebtOn(payment, [next]) : {};
       // The last payment of a debt takes only what's owed, interest included
       const change = paid === undefined ? balanceChange(payment) : paid ? -paid : 0;
-      const account = await accountFor(budgetId, { account: payment.account, session });
-      const transfer = await payInto(payment, { times: 1, session });
-      await handle(payment, PaymentRecordKind.PAID, [next], session, {
+      const account = writes.accountFor(payment.account);
+      const transfer = await payInto(payment, { times: 1, writes });
+      await handle(payment, PaymentRecordKind.PAID, [next], writes, {
         balanceChange: change,
         account,
         debt: paid === undefined ? undefined : (debt as RecordDebt),
@@ -589,15 +618,17 @@ const markPaymentsPaid = async (
       });
       return { amount: change, account };
     },
-    async session => {
-      for (const id of new Set(oneOffPaymentIds)) {
-        const payment = await oneOffInBudget(id, { budgetId, session });
+    async writes => {
+      const ids = [...new Set(oneOffPaymentIds)];
+      const oneOff = await oneOffsInBudget(ids, { budgetId, writes });
+      for (const id of ids) {
+        const payment = oneOff(id);
         // Already paid: nothing more comes off
         if (payment.paidAt) continue;
         const change = balanceChange(payment);
-        const account = await accountFor(budgetId, { account: payment.account, session });
-        await payOneOff(payment, { balanceChange: change, account, session });
-        await moveOn(budgetId, { account, amount: change, session });
+        const account = writes.accountFor(payment.account);
+        await payOneOff(payment, { balanceChange: change, account, writes });
+        await moveOn(writes, { account, amount: change });
       }
     }
   );
@@ -619,10 +650,14 @@ const markPaymentsUnpaid = async (
     budgetId,
     // Each once: the same id twice would undo two pays
     [...new Set(recurringPaymentIds)],
-    async (payment, session) => {
-      const latest = await latestOpenRecord(payment._id, session);
+    async (payment, writes) => {
+      // The latest open pay or skip of each payment, read once for all of them
+      const latestOf = await writes.once('latest', () =>
+        latestOpenRecords(recurringPaymentIds, writes.session)
+      );
+      const latest = latestOf.get(payment.id);
       if (!latest) return null;
-      await PaymentRecord.deleteOne({ _id: latest._id }).session(session);
+      writes.remove(latest);
       payment.nextDueDate = latest.dates[0];
       if (payment.debt && latest.debt) {
         payment.debt.balance = roundPence(payment.debt.balance + latest.debt.reduction);
@@ -634,28 +669,27 @@ const markPaymentsUnpaid = async (
         }
       }
       if (latest.transfer) {
-        await moveMoney(latest.transfer.account, { amount: -latest.transfer.amount, session });
+        await writes.move(latest.transfer.account, -latest.transfer.amount);
       }
       return { amount: -latest.balanceChange, account: latest.account };
     },
-    async session => {
-      for (const id of new Set(oneOffPaymentIds ?? [])) {
-        const payment = await oneOffInBudget(id, { budgetId, session });
-        const record = await PaymentRecord.findOne({
-          oneOffPayment: payment._id,
-          open: true,
-          kind: PaymentRecordKind.PAID
-        }).session(session);
+    async writes => {
+      const ids = [...new Set(oneOffPaymentIds ?? [])];
+      const oneOff = await oneOffsInBudget(ids, { budgetId, writes });
+      const records = await PaymentRecord.find({
+        oneOffPayment: { $in: ids },
+        open: true,
+        kind: PaymentRecordKind.PAID
+      }).session(writes.session);
+      for (const id of ids) {
+        const payment = oneOff(id);
+        const record = records.find(found => String(found.oneOffPayment) === payment.id);
         if (!record) continue;
-        await PaymentRecord.deleteOne({ _id: record._id }).session(session);
+        writes.remove(record);
         payment.paidAt = null;
         payment.increment();
-        await payment.save({ session });
-        await moveOn(budgetId, {
-          account: record.account,
-          amount: -record.balanceChange,
-          session
-        });
+        writes.save(payment);
+        await moveOn(writes, { account: record.account, amount: -record.balanceChange });
       }
     }
   );
@@ -674,7 +708,7 @@ const skipRecurringPayments = async (
   // Skipping the rest of a cycle takes the dates that go out before payday
   const moves = until ? await movesOf(budgetId) : null;
 
-  return changeRecurringPayments(budgetId, recurringPaymentIds, async (payment, session) => {
+  return changeRecurringPayments(budgetId, recurringPaymentIds, async (payment, writes) => {
     const next = payment.nextDueDate;
     if (!next) return null;
     const dates =
@@ -685,7 +719,7 @@ const skipRecurringPayments = async (
             move: moveOf(payment, moves)
           })
         : [next];
-    return (await handle(payment, PaymentRecordKind.SKIPPED, dates, session)) ? 0 : null;
+    return (await handle(payment, PaymentRecordKind.SKIPPED, dates, writes)) ? 0 : null;
   });
 };
 
@@ -700,7 +734,7 @@ const logDebtOverpayment = async (
   const { budgetId, recurringPaymentId, amount } = parseInput(debtOverpayment, input);
   await checkBudgetAccess(budgetId, req);
 
-  return changeRecurringPayments(budgetId, [recurringPaymentId], async (payment, session) => {
+  return changeRecurringPayments(budgetId, [recurringPaymentId], async (payment, writes) => {
     if (!payment.debt) {
       throw DEBT_NOT_TRACKED(recurringPaymentId);
     }
@@ -710,17 +744,19 @@ const logDebtOverpayment = async (
     // Interest so far was on the balance before
     accrueDebt(payment);
     payment.debt.balance = roundPence(payment.debt.balance - amount);
-    const account = await accountFor(budgetId, { account: payment.account, session });
-    await new PaymentRecord({
-      budget: payment.budget,
-      recurringPayment: payment._id,
-      payment: snapshotOf(payment),
-      kind: PaymentRecordKind.OVERPAYMENT,
-      dates: [ukDay()],
-      balanceChange: -amount,
-      account,
-      debt: { interest: 0, reduction: amount, balanceAfter: payment.debt.balance }
-    }).save({ session });
+    const account = writes.accountFor(payment.account);
+    await writes.add(
+      new PaymentRecord({
+        budget: payment.budget,
+        recurringPayment: payment._id,
+        payment: snapshotOf(payment),
+        kind: PaymentRecordKind.OVERPAYMENT,
+        dates: [ukDay()],
+        balanceChange: -amount,
+        account,
+        debt: { interest: 0, reduction: amount, balanceAfter: payment.debt.balance }
+      })
+    );
     return { amount: -amount, account };
   });
 };
@@ -751,11 +787,11 @@ const undoDebtOverpayment = async (
   return changeRecurringPayments(
     budgetId,
     [String(record.recurringPayment)],
-    async (payment, session) => {
+    async (payment, writes) => {
       const removed = await PaymentRecord.deleteOne({
         _id: record._id,
         open: true
-      }).session(session);
+      }).session(writes.session);
       if (removed.deletedCount !== 1) {
         throw PAYMENT_RECORD_NOT_FOUND(recordId);
       }

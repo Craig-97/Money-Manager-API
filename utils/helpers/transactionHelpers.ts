@@ -4,13 +4,19 @@ import { CHANGED_AT_SAME_TIME } from '../errors/common';
 // A clash with another change made at the same moment: the database's write conflict, or a
 // document that changed since it was read
 const isConflict = (error: unknown) => {
-  const { name, code, errorLabelSet } = (error ?? {}) as {
+  const { name, code, errorLabelSet, writeErrors } = (error ?? {}) as {
     name?: string;
     code?: number;
     errorLabelSet?: Set<string>;
+    writeErrors?: { code?: number }[];
   };
   return (
-    name === 'VersionError' || code === 112 || !!errorLabelSet?.has('TransientTransactionError')
+    name === 'VersionError' ||
+    // Saving documents together (bulkSave) reports a changed document as an incomplete save
+    name === 'MongooseBulkSaveIncompleteError' ||
+    code === 112 ||
+    !!writeErrors?.some(writeError => writeError.code === 112) ||
+    !!errorLabelSet?.has('TransientTransactionError')
   );
 };
 

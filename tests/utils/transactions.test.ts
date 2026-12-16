@@ -13,6 +13,18 @@ describe('withTransaction', () => {
     expect(error.extensions.code).toBe('CHANGED_AT_SAME_TIME');
   });
 
+  it('says the change clashed when saving documents together found one changed', async () => {
+    const incomplete = await withTransaction(async () => {
+      throw Object.assign(new Error('incomplete'), { name: 'MongooseBulkSaveIncompleteError' });
+    }).catch(e => e);
+    const writeConflict = await withTransaction(async () => {
+      throw Object.assign(new Error('bulk'), { writeErrors: [{ code: 112 }] });
+    }).catch(e => e);
+
+    expect(incomplete.extensions.code).toBe('CHANGED_AT_SAME_TIME');
+    expect(writeConflict.extensions.code).toBe('CHANGED_AT_SAME_TIME');
+  });
+
   it('passes other errors on as they are', async () => {
     await expect(
       withTransaction(async () => {
