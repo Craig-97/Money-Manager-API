@@ -1,13 +1,12 @@
-import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import { ipKeyGenerator, MemoryStore, MINUTE, HOUR, type Options } from 'express-rate-limit';
 import {
-  rateLimit,
-  ipKeyGenerator,
-  MemoryStore,
-  MINUTE,
-  HOUR,
-  type RateLimitInfo
-} from 'express-rate-limit';
-import { Kind, parse, type ValueNode } from 'graphql';
+  Kind,
+  parse,
+  type FragmentDefinitionNode,
+  type SelectionSetNode,
+  type ValueNode
+} from 'graphql';
 import { authLog } from '../utils/logger';
 
 // Root fields a request calls, with the email argument where one is given
@@ -21,24 +20,42 @@ interface Limit {
   fields: string[];
   windowMs: number;
   limit: number;
-  // Count per IP and email rather than per IP alone, so one person can't lock out everyone on their network
-  perEmail?: boolean;
+  // What each attempt is counted against
+  per: 'ip' | 'ipAndEmail' | 'user';
 }
 
 const LIMITS: Limit[] = [
-  // Password guessing against a single account
-  { fields: ['login'], windowMs: 15 * MINUTE, limit: 10, perEmail: true },
+  // Password guessing against a single account. Counted per IP and email rather than per IP
+  // alone, so one person can't lock out everyone on their network
+  { fields: ['login'], windowMs: 15 * MINUTE, limit: 10, per: 'ipAndEmail' },
   // Password guessing spread across many accounts
-  { fields: ['login'], windowMs: 15 * MINUTE, limit: 50 },
+  { fields: ['login'], windowMs: 15 * MINUTE, limit: 50, per: 'ip' },
   // Reset email spam to a single address
-  { fields: ['requestPasswordReset'], windowMs: HOUR, limit: 3, perEmail: true },
+  { fields: ['requestPasswordReset'], windowMs: HOUR, limit: 3, per: 'ipAndEmail' },
   // Reset email spam to many addresses
-  { fields: ['requestPasswordReset'], windowMs: HOUR, limit: 10 },
+  { fields: ['requestPasswordReset'], windowMs: HOUR, limit: 10, per: 'ip' },
   // Refresh token guessing
-  { fields: ['refreshSession'], windowMs: 15 * MINUTE, limit: 60 },
+  { fields: ['refreshSession'], windowMs: 15 * MINUTE, limit: 60, per: 'ip' },
   // Reset token guessing
-  { fields: ['resetPassword', 'passwordResetTokenValid'], windowMs: 15 * MINUTE, limit: 20 }
+  {
+    fields: ['resetPassword', 'passwordResetTokenValid'],
+    windowMs: 15 * MINUTE,
+    limit: 20,
+    per: 'ip'
+  },
+  // Mass sign-ups, each of which costs a password hash
+  { fields: ['registerAndLogin'], windowMs: HOUR, limit: 10, per: 'ip' },
+  // Guessing the current password from a signed-in session
+  { fields: ['changePassword'], windowMs: 15 * MINUTE, limit: 10, per: 'user' }
 ];
+
+// The most root fields one request may call. Each of the app's operations calls one
+const MAX_ROOT_FIELDS = 10;
+// The most root selections (fields, fragments and spreads) read while finding them, so fragments
+// that spread each other in a loop, or many times over, can't keep the reader busy
+const MAX_ROOT_SELECTIONS = 50;
+
+class TooManyRootFields extends Error {}
 
 const stores = new Set<MemoryStore>();
 
@@ -54,105 +71,141 @@ const argumentValue = (value: ValueNode, variables: Record<string, unknown>) => 
   return undefined;
 };
 
-// Reads the root fields from the GraphQL body. A body that doesn't parse is left for Apollo to reject
-const rootFields = (req: Request): RootField[] => {
-  if (!req.rootFields) {
-    // Apollo also accepts operations in the URL of a GET request, so read those too
-    const source = req.method === 'GET' ? req.query : req.body;
-    const { query, variables: rawVariables } = (source ?? {}) as {
-      query?: unknown;
-      variables?: unknown;
-    };
-    req.rootFields = [];
-    if (typeof query === 'string') {
-      try {
-        const variables =
-          typeof rawVariables === 'string' ? JSON.parse(rawVariables) : rawVariables;
-        const vars =
-          variables && typeof variables === 'object' ? (variables as Record<string, unknown>) : {};
-        for (const definition of parse(query).definitions) {
-          if (definition.kind !== Kind.OPERATION_DEFINITION) continue;
-          for (const selection of definition.selectionSet.selections) {
-            if (selection.kind !== Kind.FIELD) continue;
-            const emailArg = selection.arguments?.find(arg => arg.name.value === 'email');
-            const email = emailArg && argumentValue(emailArg.value, vars);
-            req.rootFields.push({
-              name: selection.name.value,
-              email: email?.trim().toLowerCase()
-            });
-          }
-        }
-      } catch {
-        req.rootFields = [];
-      }
+// Reads the root fields from the GraphQL body, through inline fragments and fragment spreads, once
+// for each time they're called (aliases included). Undefined for a body that doesn't parse, which
+// is left for Apollo to reject. Throws TooManyRootFields past the limits above
+const rootFields = (req: Request): RootField[] | undefined => {
+  // Apollo also accepts operations in the URL of a GET request, so read those too
+  const source = req.method === 'GET' ? req.query : req.body;
+  const { query, variables: rawVariables } = (source ?? {}) as {
+    query?: unknown;
+    variables?: unknown;
+  };
+  if (typeof query !== 'string') return [];
+
+  let document;
+  let vars: Record<string, unknown>;
+  try {
+    document = parse(query);
+    const variables = typeof rawVariables === 'string' ? JSON.parse(rawVariables) : rawVariables;
+    vars = variables && typeof variables === 'object' ? (variables as Record<string, unknown>) : {};
+  } catch {
+    return undefined;
+  }
+
+  const fragments = new Map<string, FragmentDefinitionNode>();
+  for (const definition of document.definitions) {
+    if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+      fragments.set(definition.name.value, definition);
     }
   }
-  return req.rootFields;
+
+  const fields: RootField[] = [];
+  let selections = 0;
+  const read = (selectionSet: SelectionSetNode) => {
+    for (const selection of selectionSet.selections) {
+      if (++selections > MAX_ROOT_SELECTIONS) throw new TooManyRootFields();
+      if (selection.kind === Kind.FIELD) {
+        const emailArg = selection.arguments?.find(arg => arg.name.value === 'email');
+        const email = emailArg && argumentValue(emailArg.value, vars);
+        fields.push({ name: selection.name.value, email: email?.trim().toLowerCase() });
+        if (fields.length > MAX_ROOT_FIELDS) throw new TooManyRootFields();
+      } else if (selection.kind === Kind.INLINE_FRAGMENT) {
+        read(selection.selectionSet);
+      } else {
+        const fragment = fragments.get(selection.name.value);
+        if (fragment) read(fragment.selectionSet);
+      }
+    }
+  };
+  // Apollo runs one operation of the document, but every one is counted
+  for (const definition of document.definitions) {
+    if (definition.kind === Kind.OPERATION_DEFINITION) read(definition.selectionSet);
+  }
+  return fields;
 };
 
-const matchingField = (req: Request, fields: string[]) =>
-  rootFields(req).find(field => fields.includes(field.name));
+// Answers in GraphQL's response format, so Apollo Client reads it as an error with a code rather
+// than a failed request
+const sendError = (
+  res: Response,
+  status: number,
+  message: string,
+  extensions: Record<string, unknown>
+) => {
+  res
+    .status(status)
+    .type('application/graphql-response+json')
+    .json({ errors: [{ message, extensions }] });
+};
 
-const createLimiter = ({ fields, windowMs, limit, perEmail }: Limit): RequestHandler => {
+const createCounter = ({ fields, windowMs, limit, per }: Limit) => {
   const store = new MemoryStore();
+  store.init({ windowMs } as Options);
   stores.add(store);
 
-  return rateLimit({
-    windowMs,
-    limit,
-    store,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    skip: req => !matchingField(req, fields),
-    keyGenerator: req => {
-      const ip = ipKeyGenerator(req.ip ?? '');
-      return perEmail ? `${ip}:${matchingField(req, fields)?.email ?? ''}` : ip;
-    },
-    // Answer in GraphQL's response format, so Apollo Client reads it as an error with a code
-    // rather than a failed request
-    handler: (req, res) => {
-      const { resetTime } = (req as Request & { rateLimit: RateLimitInfo }).rateLimit;
-      const retryAfter = Math.max(
-        1,
-        Math.ceil(((resetTime?.getTime() ?? Date.now()) - Date.now()) / 1000)
-      );
-      const minutes = Math.ceil(retryAfter / 60);
-      authLog.warn(
-        {
-          event: 'rate_limited',
-          field: matchingField(req, fields)?.name,
-          perEmail: !!perEmail,
-          ip: req.ip
-        },
-        'Too many attempts'
-      );
-      res
-        .status(429)
-        .type('application/graphql-response+json')
-        .json({
-          errors: [
-            {
-              message: `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
-              extensions: { code: 'TOO_MANY_REQUESTS', retryAfter }
-            }
-          ]
-        });
+  const key = (req: Request, field: RootField) => {
+    const ip = ipKeyGenerator(req.ip ?? '');
+    if (per === 'ipAndEmail') return `${ip}:${field.email ?? ''}`;
+    // Signed out, the operation fails anyway, so count against the IP
+    if (per === 'user') return req.userId ? `user:${req.userId}` : ip;
+    return ip;
+  };
+
+  // Counts each matching field. Returns the field and its reset time once one goes over the limit
+  return async (req: Request, requested: RootField[]) => {
+    for (const field of requested) {
+      if (!fields.includes(field.name)) continue;
+      const { totalHits, resetTime } = await store.increment(key(req, field));
+      if (totalHits > limit) return { field, resetTime, per };
     }
-  });
+    return undefined;
+  };
 };
 
-// Limits the login and password reset operations; every other operation passes straight through
+// Limits sign-in, registration, password and reset operations, and the number of root fields in
+// a request; every other operation passes straight through
 export const createAuthRateLimit = () => {
-  const limiters = LIMITS.map(createLimiter);
+  const counters = LIMITS.map(createCounter);
 
-  return (req: Request, res: Response, next: NextFunction) => {
-    const run = (index: number): void => {
-      if (index === limiters.length || res.headersSent) {
-        if (!res.headersSent) next();
-        return;
+  return async (req: Request, res: Response, next: NextFunction) => {
+    let requested: RootField[] | undefined;
+    try {
+      requested = rootFields(req);
+    } catch (err) {
+      if (!(err instanceof TooManyRootFields)) return next(err);
+      authLog.warn({ event: 'too_many_root_fields', ip: req.ip }, 'Too many root fields');
+      return sendError(res, 400, `A request can call at most ${MAX_ROOT_FIELDS} operations.`, {
+        code: 'BAD_REQUEST'
+      });
+    }
+    if (!requested?.length) return next();
+
+    try {
+      for (const count of counters) {
+        const blocked = await count(req, requested);
+        if (!blocked) continue;
+
+        const retryAfter = Math.max(
+          1,
+          Math.ceil(((blocked.resetTime?.getTime() ?? Date.now()) - Date.now()) / 1000)
+        );
+        const minutes = Math.ceil(retryAfter / 60);
+        authLog.warn(
+          { event: 'rate_limited', field: blocked.field.name, per: blocked.per, ip: req.ip },
+          'Too many attempts'
+        );
+        res.set('Retry-After', String(retryAfter));
+        return sendError(
+          res,
+          429,
+          `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+          { code: 'TOO_MANY_REQUESTS', retryAfter }
+        );
       }
-      limiters[index](req, res, err => (err ? next(err) : run(index + 1)));
-    };
-    run(0);
+    } catch (err) {
+      return next(err);
+    }
+    next();
   };
 };
