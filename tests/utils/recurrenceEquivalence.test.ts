@@ -166,17 +166,19 @@ describe('a long range of dates', () => {
   // Counts without keeping each call's arguments, and gives up past a limit, so stepping from the
   // first date for every one fails the test rather than running for minutes
   const COUNT_LIMIT = 1_000_000;
+  const LIMIT_MESSAGE = 'Far more work than the dates need';
   const countUtcCalls = (run: () => unknown) => {
     const original = Date.UTC;
     let calls = 0;
     Date.UTC = ((...args: Parameters<typeof Date.UTC>) => {
-      if (++calls > COUNT_LIMIT) throw new Error('Far more work than the dates need');
+      if (++calls > COUNT_LIMIT) throw new Error(LIMIT_MESSAGE);
       return original(...args);
     }) as typeof Date.UTC;
     try {
       run();
-    } catch {
-      // Over the limit: the count says so
+    } catch (error) {
+      // Over the limit: the count says so. Anything else is a real failure.
+      if (!(error instanceof Error) || error.message !== LIMIT_MESSAGE) throw error;
     } finally {
       Date.UTC = original;
     }
