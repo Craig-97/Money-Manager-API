@@ -12,6 +12,8 @@ Needs Node 24 or later and a MongoDB database to use as the dev copy.
 2. Add a `.env` file with at least `MONGODB_DEV_CONNECTION_STRING` and `JWT_KEY` (see below)
 3. `npm start` runs the API on `http://localhost:4000/graphql` and restarts it when files change
 
+`npm start` runs with `NODE_OPTIONS=--no-experimental-require-module` (set in `nodemon.json`). Apollo Server 6 is an ES module, and `tsx` loads `graphql` for our code as CommonJS while Node gives Apollo the ES module build, so without the flag there are two copies of `graphql` and Apollo fails at start. The flag makes Node give Apollo the CommonJS build too. Production runs the compiled build with plain Node (`npm run start:prod`), which loads one copy, so it doesn't need the flag. Remove the flag once `tsx` resolves the `module-sync` export condition the way Node does. Anything else that starts the API with `tsx`, such as the app's browser test, needs the same flag.
+
 The front end's dev server sends `/graphql` here through its proxy, and its `npm run start:local` starts this API and the app together when both repos are cloned side by side. `npm test` runs the Jest tests, and `npm run typecheck` checks the types. `npm run lint` runs ESLint (including checks for promises that are never awaited); run `npm run lint:install` once first, as ESLint has its own packages in `tools/lint` (see [its README](tools/lint/README.md) for why).
 
 ## Health check
