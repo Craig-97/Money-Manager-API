@@ -73,7 +73,7 @@ const ANCHORS: AccountChangeKind[] = [AccountChangeKind.OPENING, AccountChangeKi
  * Everything that moved an account's balance since its history started, newest first: its own
  * records, payments out of or into it, and money payments moved into it. The balance after each is
  * worked back from today's, starting again from each balance that was typed in, so a payment that's
- * undone or deleted simply drops out.
+ * undone simply drops out. A deleted payment that had records is archived, so what it paid stays.
  */
 const loadChanges = async (account: AccountDocument): Promise<AccountChange[]> => {
   const own = await AccountRecord.find({ account: account._id }).sort(NEWEST_FIRST).exec();
