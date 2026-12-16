@@ -6,7 +6,6 @@ import {
   type Model,
   type Types
 } from 'mongoose';
-import { checkBudgetAccess } from '../../middleware/isAuth';
 import { Budget } from '../../models/budget/Budget';
 import { BUDGET_NOT_FOUND } from '../errors/budget/budgetErrors';
 
@@ -18,8 +17,9 @@ export const budgetOrThrow = async (id: Types.ObjectId | string, session?: Clien
 };
 
 /*
- * A document the signed-in user can change: it has to be in one of their budgets. An id that isn't
- * one is not found, the same as one that doesn't exist.
+ * A document the signed-in user can change: it has to be in one of their budgets. Someone else's
+ * document is not found, the same as an id that doesn't exist, so the answer never says which ids
+ * are real.
  */
 export const ownDocumentOrThrow = async <T extends { budget: Types.ObjectId }>(
   model: Model<T>,
@@ -37,7 +37,8 @@ export const ownDocumentOrThrow = async <T extends { budget: Types.ObjectId }>(
   }
 ) => {
   const document = isValidObjectId(id) ? await model.findOne({ _id: id, ...filter }) : null;
-  if (!document) throw notFound(id);
-  await checkBudgetAccess(document.budget, req);
+  const owned =
+    document && req.userId ? await Budget.exists({ _id: document.budget, user: req.userId }) : null;
+  if (!document || !owned) throw notFound(id);
   return document;
 };

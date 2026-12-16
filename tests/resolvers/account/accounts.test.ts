@@ -214,9 +214,9 @@ describe('accounts', () => {
     const isa = await addSavings(owner.token, owner.budgetId);
 
     expect(errorCode(await gql(UPDATE, { id: isa.id, input: { balance: 0 } }, other.token))).toBe(
-      'FORBIDDEN'
+      'ACCOUNT_NOT_FOUND'
     );
-    expect(errorCode(await gql(DELETE, { id: isa.id }, other.token))).toBe('FORBIDDEN');
+    expect(errorCode(await gql(DELETE, { id: isa.id }, other.token))).toBe('ACCOUNT_NOT_FOUND');
     expect(
       errorCode(
         await gql(

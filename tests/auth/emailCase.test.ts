@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import bcryptjs from 'bcryptjs';
 import mongoose from 'mongoose';
 import { setupTestApp, teardownTestApp, clearDatabase, gql, errorCode, waitFor } from '../helpers';
 import * as mailer from '../../utils/email/mailer';
@@ -46,7 +46,7 @@ describe('email case', () => {
   it('still finds an account saved with capitals before emails were lowercased', async () => {
     await mongoose.model('User').collection.insertOne({
       email: 'Old.Ann@Example.com',
-      password: await bcrypt.hash(person.password, 4),
+      password: await bcryptjs.hash(person.password, 4),
       refreshTokens: []
     });
 

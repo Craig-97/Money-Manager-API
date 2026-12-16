@@ -229,7 +229,7 @@ describe('account history', () => {
       historyYears: [new Date().getUTCFullYear()]
     });
     const other = await createUserWithBudget();
-    expect(errorCode(await gql(query, { id }, other.token))).toBe('FORBIDDEN');
+    expect(errorCode(await gql(query, { id }, other.token))).toBe('ACCOUNT_NOT_FOUND');
   });
 
   it('goes with the account when it’s deleted', async () => {

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
+import bcryptjs from 'bcryptjs';
+import type * as NativeBcrypt from '@node-rs/bcrypt';
 import mongoose from 'mongoose';
 import { dummyPasswordHash, PASSWORD_HASH_COST } from '../../resolvers/user/userResolvers';
 import {
@@ -11,6 +12,9 @@ import {
   expiredToken,
   createUserWithBudget
 } from '../helpers';
+
+// The cost is the number between the dollar signs: $2b$12$...
+const costOf = (hash: string) => Number(hash.split('$')[2]);
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -76,12 +80,15 @@ describe('registerAndLogin / login', () => {
   it('makes the dummy hash at the same cost as real password hashes', async () => {
     await gql(REGISTER, { input });
     const stored = await mongoose.model('User').findOne({ email: input.email });
-    expect(bcrypt.getRounds(await dummyPasswordHash())).toBe(bcrypt.getRounds(stored.password));
-    expect(bcrypt.getRounds(await dummyPasswordHash())).toBe(PASSWORD_HASH_COST);
+    expect(costOf(await dummyPasswordHash())).toBe(costOf(stored.password));
+    expect(costOf(await dummyPasswordHash())).toBe(PASSWORD_HASH_COST);
   });
 
   it('checks the password against a dummy hash when the email is unknown', async () => {
-    const compare = jest.spyOn(bcrypt, 'compare');
+    const compare = jest.spyOn(
+      jest.requireActual<typeof NativeBcrypt>('@node-rs/bcrypt'),
+      'verify'
+    );
     await gql(LOGIN, { email: 'nobody@example.com', password: 'wrong' });
     expect(compare).toHaveBeenCalledTimes(1);
     compare.mockRestore();
@@ -117,5 +124,37 @@ describe('authentication', () => {
     expect(errorCode(body)).toBe('UNAUTHENTICATED');
     expect(body.errors?.[0].message).toBe('Unauthenticated! - Expired token');
     expect(body.errors?.[0].extensions?.expired).toBe(true);
+  });
+});
+
+describe('password hashes made before the move to @node-rs/bcrypt', () => {
+  const LOGIN_ONLY = `mutation ($email: String!, $password: String!) {
+    login(email: $email, password: $password) { token }
+  }`;
+
+  it.each(['2a', '2b'])(
+    'still sign in: a bcryptjs hash under the %s marker verifies',
+    async marker => {
+      const password = 'OldPassword1';
+      const made = await bcryptjs.hash(password, PASSWORD_HASH_COST);
+      // bcryptjs writes 2b; the same hash under the older 2a marker is what older accounts hold
+      const stored = '$' + marker + made.slice(3);
+      const email = `old-${marker}@example.com`;
+      await mongoose
+        .model('User')
+        .collection.insertOne({ email, password: stored, refreshTokens: [] });
+
+      expect((await gql(LOGIN_ONLY, { email, password })).errors).toBeUndefined();
+      expect(errorCode(await gql(LOGIN_ONLY, { email, password: 'Wrong1234' }))).toBe(
+        'INVALID_CREDENTIALS'
+      );
+    }
+  );
+
+  it('makes new hashes that bcryptjs can still read, at the same cost', async () => {
+    const { user, password } = await createUserWithBudget({ withBudget: false });
+    const stored = await mongoose.model('User').findById(user.id);
+    expect(costOf(stored.password)).toBe(PASSWORD_HASH_COST);
+    expect(await bcryptjs.compare(password, stored.password)).toBe(true);
   });
 });

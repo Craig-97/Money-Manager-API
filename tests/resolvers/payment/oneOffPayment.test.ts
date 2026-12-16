@@ -154,12 +154,12 @@ describe('updateOneOffPayment', () => {
     expect(errorCode(body)).toBe('PAYMENT_NOT_FOUND');
   });
 
-  it('returns FORBIDDEN for another users payment', async () => {
+  it('returns PAYMENT_NOT_FOUND for another users payment', async () => {
     const owner = await createUserWithBudget();
     const other = await createUserWithBudget();
     const created = await makePayment(owner.token, owner.budgetId, 'Private');
     const body = await gql(UPDATE, { id: idOf(created), input: { amount: 1 } }, other.token);
-    expect(errorCode(body)).toBe('FORBIDDEN');
+    expect(errorCode(body)).toBe('PAYMENT_NOT_FOUND');
   });
 });
 
