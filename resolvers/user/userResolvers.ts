@@ -17,10 +17,10 @@ import { ReminderState } from '../../models/reminder/ReminderState';
 import type { RegisterInput, UserDetailsInput } from '../../types/user/userTypes';
 import {
   USER_NOT_FOUND,
-  USER_EMAIL_NOT_FOUND,
   USER_EXISTS,
   USER_DELETE_FAILED,
   INVALID_CREDENTIALS,
+  INVALID_LOGIN,
   CURRENT_PASSWORD_REQUIRED,
   PASSWORD_RESET_TOKEN_INVALID,
   REFRESH_TOKEN_INVALID,
@@ -132,6 +132,20 @@ const getUser = async (id: string) => {
   return user;
 };
 
+export const PASSWORD_HASH_COST = 12;
+
+// Compared against when no account has the email, so an unknown email takes as long to refuse as a
+// wrong password does. Made on first use and kept, so a failure can't surface as an unhandled
+// rejection at startup; a failed attempt is dropped so the next sign in tries again.
+let dummyHash: Promise<string> | undefined;
+export const dummyPasswordHash = () => {
+  dummyHash ??= bcrypt.hash('not-a-real-password', PASSWORD_HASH_COST).catch(error => {
+    dummyHash = undefined;
+    throw error;
+  });
+  return dummyHash;
+};
+
 const login = async (
   _: unknown,
   { email, password }: { email: string; password: string },
@@ -139,8 +153,10 @@ const login = async (
 ) => {
   const user = await findUserByEmail(email);
   if (!user) {
+    await bcrypt.compare(password, await dummyPasswordHash());
     authLog.warn({ event: 'login_failed', reason: 'unknown_email', ip: req.ip }, 'Sign in failed');
-    throw USER_EMAIL_NOT_FOUND();
+    // The same error as a wrong password, so sign in can't be used to find out who has an account
+    throw INVALID_LOGIN();
   }
   const isEqual = await bcrypt.compare(password, user.password);
   if (!isEqual) {
@@ -148,7 +164,7 @@ const login = async (
       { event: 'login_failed', reason: 'wrong_password', userId: user.id, ip: req.ip },
       'Sign in failed'
     );
-    throw INVALID_CREDENTIALS();
+    throw INVALID_LOGIN();
   }
   authLog.info({ event: 'login', userId: user.id, ip: req.ip }, 'Signed in');
   return startSession(user, req);
@@ -186,7 +202,7 @@ const createUser = async (user: RegisterInput) => {
   if (existingUser) {
     throw USER_EXISTS();
   }
-  const hashedPassword = await bcrypt.hash(user.password, 12);
+  const hashedPassword = await bcrypt.hash(user.password, PASSWORD_HASH_COST);
 
   const createdUser = new User({
     firstName: user.firstName,
@@ -198,12 +214,11 @@ const createUser = async (user: RegisterInput) => {
   authLog.info({ event: 'registered', userId: createdUser.id }, 'Registered');
 };
 
-// Always succeeds so the response doesn't reveal whether an account exists for the email
-const requestPasswordReset = async (_: unknown, { email }: { email: string }) => {
+// Makes the reset token and emails the link. Runs after the response has gone, so how long the
+// reply takes doesn't depend on whether the account exists or the email sends.
+const sendPasswordReset = async (email: string) => {
   const user = await findUserByEmail(email);
-  if (!user) {
-    return { success: true };
-  }
+  if (!user) return;
 
   // Requesting again replaces the previous token, so only the latest emailed link works
   const token = crypto.randomBytes(32).toString('hex');
@@ -218,7 +233,14 @@ const requestPasswordReset = async (_: unknown, { email }: { email: string }) =>
     token,
     expiresInMinutes: PASSWORD_RESET_EXPIRY_MINUTES
   });
+};
 
+// Always answers the same way straight away, so the response doesn't reveal whether an account
+// exists for the email
+const requestPasswordReset = async (_: unknown, { email }: { email: string }) => {
+  sendPasswordReset(email).catch(error =>
+    authLog.error({ event: 'password_reset_failed', err: error }, 'Password reset email failed')
+  );
   return { success: true };
 };
 
@@ -247,7 +269,7 @@ const resetPassword = async (
 
   validatePassword(password);
 
-  user.password = await bcrypt.hash(password, 12);
+  user.password = await bcrypt.hash(password, PASSWORD_HASH_COST);
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.passwordResetTokenHash = undefined;
   user.passwordResetExpires = undefined;
@@ -333,7 +355,7 @@ const changePassword = async (
   }
   validatePassword(newPassword);
 
-  user.password = await bcrypt.hash(newPassword, 12);
+  user.password = await bcrypt.hash(newPassword, PASSWORD_HASH_COST);
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.increment();
   await user.save();

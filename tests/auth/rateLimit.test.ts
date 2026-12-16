@@ -7,7 +7,8 @@ import {
   gqlRaw,
   agent,
   errorCode,
-  createUserWithBudget
+  createUserWithBudget,
+  waitFor
 } from '../helpers';
 
 beforeAll(setupTestApp);
@@ -138,11 +139,13 @@ describe('password reset requests', () => {
     for (let i = 0; i < 3; i++) {
       expect((await gql(REQUEST, { email })).data.requestPasswordReset.success).toBe(true);
     }
-    expect(sendEmail).toHaveBeenCalledTimes(3);
+    await waitFor(() => sendEmail.mock.calls.length === 3);
 
     const blocked = await attempt(REQUEST, { email });
     expect(blocked.status).toBe(429);
     expect(errorCode(blocked.body)).toBe('TOO_MANY_REQUESTS');
+    // Sending happens after the reply, so give a wrongly sent fourth email the chance to show
+    await new Promise(resolve => setTimeout(resolve, 100));
     expect(sendEmail).toHaveBeenCalledTimes(3);
   });
 
