@@ -56,6 +56,17 @@ const createAccessToken = (user: UserDocument) =>
 const signOutEverywhere = (user: UserDocument) =>
   User.updateOne({ _id: user._id }, { $set: { refreshTokens: [] } });
 
+// Ends every other device's session but keeps this one: the refresh token in this request's cookie
+const signOutOtherDevices = (user: UserDocument, req: Request) => {
+  const current = readRefreshCookie(req);
+  return current
+    ? User.updateOne(
+        { _id: user._id },
+        { $pull: { refreshTokens: { hash: { $ne: hashToken(current) } } } }
+      )
+    : signOutEverywhere(user);
+};
+
 // Starts a session on this device: a short-lived access token for the client to hold in memory, and
 // a long-lived refresh token that only ever lives in an httpOnly cookie
 const startSession = async (user: UserDocument, req: Request) => {
@@ -245,6 +256,8 @@ const updateCurrentUser = async (
   await user.save();
 
   if (emailChanged) {
+    // Anyone else signed in, such as whoever held a stolen session, has to sign in again
+    await signOutOtherDevices(user, req);
     authLog.info({ event: 'email_changed', userId: user.id, ip: req.ip }, 'Email changed');
     // Not awaited: the change stands even if the mail server is down
     sendEmailChangedEmail({ to: previousEmail, firstName, newEmail: email }).catch(error =>

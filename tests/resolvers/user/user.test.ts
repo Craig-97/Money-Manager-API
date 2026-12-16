@@ -5,6 +5,8 @@ import {
   teardownTestApp,
   clearDatabase,
   gql,
+  gqlRaw,
+  refreshCookieFrom,
   errorCode,
   createUserWithBudget
 } from '../../helpers';
@@ -139,6 +141,31 @@ describe('updateCurrentUser', () => {
     const stored = await users().findById(user.id);
     expect(stored?.get('passwordResetTokenHash')).toBeUndefined();
     expect(stored?.get('passwordResetExpires')).toBeUndefined();
+  });
+
+  it('signs other devices out when the email changes, but not this one', async () => {
+    const { email, password } = await createUserWithBudget();
+    const first = await gqlRaw(LOGIN, { email, password });
+    const second = await gqlRaw(LOGIN, { email, password });
+    const thisDevice = refreshCookieFrom(second) as string;
+    const otherDevice = refreshCookieFrom(first) as string;
+    const token = second.body.data.login.token;
+
+    await gql(
+      UPDATE,
+      {
+        input: { firstName: 'A', surname: 'B', email: 'sam@example.com' },
+        currentPassword: password
+      },
+      token,
+      thisDevice
+    );
+
+    const REFRESH = `mutation { refreshSession { token } }`;
+    expect(errorCode(await gql(REFRESH, undefined, undefined, otherDevice))).toBe(
+      'UNAUTHENTICATED'
+    );
+    expect((await gql(REFRESH, undefined, undefined, thisDevice)).errors).toBeUndefined();
   });
 
   it('keeps reset links when only the name changes', async () => {
