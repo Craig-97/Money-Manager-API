@@ -1191,8 +1191,7 @@
         "interest": 12.23,
         "reduction": 87.77,
         "balanceAfter": 1112.23
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a week at 10%",
@@ -1208,8 +1207,7 @@
         "interest": 9.97,
         "reduction": 40.03,
         "balanceAfter": 5159.97
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "interest already built up, then the days since",
@@ -1225,8 +1223,7 @@
         "interest": 15,
         "reduction": 85,
         "balanceAfter": 1740
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a credit card at 24.9% for a month",
@@ -1242,8 +1239,7 @@
         "interest": 47.89,
         "reduction": 102.11,
         "balanceAfter": 2237.89
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "several payments in turn, each on the smaller balance",
@@ -1259,8 +1255,7 @@
         "interest": 19.62,
         "reduction": 20.38,
         "balanceAfter": 979.62
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "three payments across a leap day",
@@ -1276,8 +1271,7 @@
         "interest": 127.63,
         "reduction": 472.37,
         "balanceAfter": 2527.63
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "three payments across a leap day, in an ordinary year",
@@ -1293,8 +1287,7 @@
         "interest": 126.21,
         "reduction": 473.79,
         "balanceAfter": 2526.21
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "built up interest is counted once, in the first payment",
@@ -1310,8 +1303,7 @@
         "interest": 53.01,
         "reduction": 106.99,
         "balanceAfter": 1893.01
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a payment bigger than what is owed leaves nothing",
@@ -1327,8 +1319,7 @@
         "interest": 0,
         "reduction": 50,
         "balanceAfter": 0
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a payment bigger than what is owed with interest",
@@ -1344,8 +1335,7 @@
         "interest": 0.51,
         "reduction": 50,
         "balanceAfter": 0
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a debt already at nothing stays there",
@@ -1361,8 +1351,7 @@
         "interest": 0,
         "reduction": 0,
         "balanceAfter": 0
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a debt cleared by the first of two payments",
@@ -1378,8 +1367,7 @@
         "interest": 0,
         "reduction": 90,
         "balanceAfter": 0
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "no interest rate",
@@ -1395,8 +1383,7 @@
         "interest": 0,
         "reduction": 200,
         "balanceAfter": 400
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "interest rounded up when added",
@@ -1412,8 +1399,7 @@
         "interest": 5.45,
         "reduction": 44.55,
         "balanceAfter": 288.78
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "interest rounded down when added",
@@ -1429,8 +1415,7 @@
         "interest": 2.28,
         "reduction": 97.72,
         "balanceAfter": 1136.84
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "the second payment pays interest on the smaller balance only",
@@ -1446,8 +1431,7 @@
         "interest": 15.33,
         "reduction": 500,
         "balanceAfter": 0
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a payment paid on the day interest was counted to",
@@ -1463,8 +1447,7 @@
         "interest": 0,
         "reduction": 100,
         "balanceAfter": 600
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     }
   ],
   "debtOnMovedDate": [
@@ -1489,8 +1472,7 @@
         "interest": 20.38,
         "reduction": 79.62,
         "balanceAfter": 920.38
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a Saturday payment goes out the Monday and counts interest to the Saturday",
@@ -1513,8 +1495,7 @@
         "interest": 20.38,
         "reduction": 79.62,
         "balanceAfter": 920.38
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a Sunday payment moved back goes out the Friday and counts interest to the Sunday",
@@ -1537,8 +1518,7 @@
         "interest": 20.38,
         "reduction": 79.62,
         "balanceAfter": 920.38
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a payment kept on the day counts interest to the day",
@@ -1561,8 +1541,7 @@
         "interest": 20.38,
         "reduction": 79.62,
         "balanceAfter": 920.38
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a Christmas Day payment goes out after the bank holidays",
@@ -1585,8 +1564,7 @@
         "interest": 45,
         "reduction": 105,
         "balanceAfter": 2395
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a payment on a working day is unmoved",
@@ -1609,8 +1587,7 @@
         "interest": 20.38,
         "reduction": 79.62,
         "balanceAfter": 920.38
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     },
     {
       "name": "a weekly payment moved off a Sunday",
@@ -1633,8 +1610,7 @@
         "interest": 1.38,
         "reduction": 23.62,
         "balanceAfter": 376.38
-      },
-      "pendingPr": "Money-Manager#51"
+      }
     }
   ]
 }
