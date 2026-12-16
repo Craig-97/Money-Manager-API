@@ -452,6 +452,10 @@ const handle = async (
     ...paid
   }).save({ session });
   payment.nextDueDate = nextOccurrence(payment, addDays(dates[dates.length - 1], 1));
+  // A debt paid to nothing has no more payments to make; undoing brings its date back
+  if (kind === PaymentRecordKind.PAID && payment.debt && paid.debt?.balanceAfter === 0) {
+    payment.nextDueDate = null;
+  }
   return true;
 };
 
@@ -464,11 +468,11 @@ const recordAlreadyPaid = async (
   payment: RecurringPaymentDocument,
   { dates, session, open }: { dates: Date[]; session: ClientSession; open: boolean }
 ) => {
-  const debt = payment.debt && dates.length ? payDebtOn(payment, dates) : undefined;
+  const { paid, ...debt } = payment.debt && dates.length ? payDebtOn(payment, dates) : {};
   const transfer = await payInto(payment, { times: dates.length, session });
   return handle(payment, PaymentRecordKind.PAID, dates, session, {
     balanceChange: 0,
-    debt,
+    debt: paid === undefined ? undefined : (debt as RecordDebt),
     transfer,
     open
   });
@@ -480,10 +484,11 @@ const recordAlreadyPaid = async (
  */
 const payInto = async (
   payment: RecurringPaymentDocument,
-  { times, session }: { times: number; session: ClientSession }
+  { times = 1, amount: taken, session }: { times?: number; amount?: number; session: ClientSession }
 ): Promise<RecordTransfer | undefined> => {
   if (!payment.paysInto || !times) return undefined;
-  const amount = roundPence(payment.amount * times);
+  // What was paid, which for a debt's last payment is less than the usual amount
+  const amount = taken ?? roundPence(payment.amount * times);
   await moveMoney(payment.paysInto, { amount, session });
   return { account: payment.paysInto, amount };
 };
@@ -572,14 +577,15 @@ const markPaymentsPaid = async (
       if (next < date) throw PAYMENT_DATE_CHANGED();
       // A debt has the interest up to its date added, even when it's marked paid late, then the
       // payment taken off
-      const debt = payment.debt ? payDebtOn(payment, [next]) : undefined;
-      const change = balanceChange(payment);
+      const { paid, ...debt } = payment.debt ? payDebtOn(payment, [next]) : {};
+      // The last payment of a debt takes only what's owed, interest included
+      const change = paid === undefined ? balanceChange(payment) : -paid;
       const account = await accountFor(budgetId, { account: payment.account, session });
-      const transfer = await payInto(payment, { times: 1, session });
+      const transfer = await payInto(payment, { amount: paid, session });
       await handle(payment, PaymentRecordKind.PAID, [next], session, {
         balanceChange: change,
         account,
-        debt,
+        debt: paid === undefined ? undefined : (debt as RecordDebt),
         transfer
       });
       return { amount: change, account };

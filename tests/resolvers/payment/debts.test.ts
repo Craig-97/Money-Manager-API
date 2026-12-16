@@ -16,7 +16,7 @@ afterAll(teardownTestApp);
 beforeEach(clearDatabase);
 
 const DEBT = 'debt { balance startingBalance apr balanceUpdatedAt rateEndsOn }';
-const FIELDS = `id name amount type renewalReminder { off days } ${DEBT}`;
+const FIELDS = `id name amount type nextDueDate renewalReminder { off days } ${DEBT}`;
 const CREATE = `mutation ($input: CreateRecurringPaymentInput!) {
   createRecurringPayment(input: $input) { recurringPayment { ${FIELDS} } }
 }`;
@@ -388,14 +388,50 @@ describe('paying a debt', () => {
     expect(budget.recurringPayments[0].debt.balance).toBe(1207);
   });
 
-  it('never goes below nothing left to pay', async () => {
+  it('takes only what is left to pay on the last payment, and ends the payment', async () => {
     const { token, budgetId } = await createUserWithBudget();
-    const payment = created(await makePayment(token, budgetId, { debt: { balance: 60, apr: 0 } }));
+    const payment = created(await makePayment(token, budgetId, { debt: { balance: 30, apr: 0 } }));
+
+    const budget = budgetOf(await markPaid(token, budgetId, payment.id), 'markPaymentsPaid');
+
+    expect(budget.recurringPayments[0].debt.balance).toBe(0);
+    expect(budget.bankBalance).toBe(970);
+    expect(budget.recurringPayments[0].nextDueDate).toBeNull();
+    // Paying again changes nothing
+    const again = budgetOf(await markPaid(token, budgetId, payment.id), 'markPaymentsPaid');
+    expect(again.bankBalance).toBe(970);
+  });
+
+  it('takes the interest too on the last payment', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: { balance: 30, apr: 12 } }));
+    await monthBuiltUp(payment.id);
+
+    const budget = budgetOf(await markPaid(token, budgetId, payment.id), 'markPaymentsPaid');
+
+    // �30 and �12 of interest, less than the �100 payment
+    expect(budget.recurringPayments[0].debt.balance).toBe(0);
+    expect(budget.bankBalance).toBe(958);
+  });
+
+  it('still takes the full payment when the debt is bigger than it', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: { balance: 100, apr: 0 } }));
 
     const budget = budgetOf(await markPaid(token, budgetId, payment.id), 'markPaymentsPaid');
 
     expect(budget.recurringPayments[0].debt.balance).toBe(0);
     expect(budget.bankBalance).toBe(900);
+    expect(budget.recurringPayments[0].nextDueDate).toBeNull();
+  });
+
+  it('keeps going while there is still something owed', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: { balance: 150, apr: 0 } }));
+
+    const budget = budgetOf(await markPaid(token, budgetId, payment.id), 'markPaymentsPaid');
+
+    expect(budget.recurringPayments[0].nextDueDate).not.toBeNull();
   });
 
   it('puts the debt and bank balance back exactly when undone', async () => {
@@ -407,6 +443,21 @@ describe('paying a debt', () => {
 
     expect(budget.recurringPayments[0].debt.balance).toBe(60);
     expect(budget.bankBalance).toBe(1000);
+    expect(budget.recurringPayments[0].nextDueDate).not.toBeNull();
+  });
+
+  it('puts back the smaller last payment, not the usual amount, when undone', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: { balance: 30, apr: 0 } }));
+    const first = await markPaid(token, budgetId, payment.id);
+    const dueDate = budgetOf(first, 'markPaymentsPaid').recurringPayments[0].nextDueDate;
+    expect(dueDate).toBeNull();
+
+    const budget = budgetOf(await markUnpaid(token, budgetId, payment.id), 'markPaymentsUnpaid');
+
+    expect(budget.recurringPayments[0].debt.balance).toBe(30);
+    expect(budget.bankBalance).toBe(1000);
+    expect(budget.recurringPayments[0].nextDueDate).not.toBeNull();
   });
 });
 
