@@ -22,7 +22,7 @@
     "@apollo/server": "^5.5.1",
     "@as-integrations/express5": "^1.1.2",
     "bcryptjs": "^3.0.3",
-    "body-parser": "^2.3.0",
+    "body-parser": "^2.4.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
@@ -30,12 +30,12 @@
     "graphql": "^16.14.2",
     "graphql-tools": "^9.0.37",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.10.3",
-    "nodemailer": "^10.0.13",
+    "mongoose": "^9.13.6",
+    "nodemailer": "^10.6.7",
     "nodemon": "^3.1.14",
     "pino": "^10.4.0",
     "tsx": "^4.23.15",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@babel/core": "^8.0.6",
