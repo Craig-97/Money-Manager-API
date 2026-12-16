@@ -8,6 +8,7 @@ import {
 } from '../../helpers';
 import mongoose from 'mongoose';
 import { nextOccurrence, ukDay } from '../../../utils/dates';
+import { resetBankHolidays } from '../../../utils/payday/bankHolidays';
 
 import { gqlWithPaydaysOn as gql } from '../../helpers/today';
 
@@ -1014,5 +1015,42 @@ describe('dates on a weekend', () => {
     expect(byName(body.data.skipRecurringPayments.budget.recurringPayments).Gym).toMatchObject({
       thisCycle: [skipped('2030-01-26')]
     });
+  });
+});
+
+describe('starting a cycle with bank holidays', () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+    process.env.BANK_HOLIDAYS_URL = '';
+  });
+
+  it('still starts when gov.uk is down, fetching the holidays before the transaction opens', async () => {
+    resetBankHolidays();
+    process.env.BANK_HOLIDAYS_URL = 'https://example.test/bank-holidays.json';
+    const fetchMock = jest.fn().mockRejectedValue(new Error('down'));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const startSession = jest.spyOn(mongoose.connection, 'transaction');
+
+    const { token, budgetId } = await createUserWithBudget({
+      budget: {
+        payday: {
+          frequency: 'MONTHLY',
+          type: 'SET_DAY',
+          dayOfMonth: 1,
+          bankHolidayRegion: 'SCOTLAND'
+        }
+      }
+    });
+    startSession.mockClear();
+    const body = await startCycle(token, budgetId, '2030-02-01', []);
+
+    expect(body.errors).toBeUndefined();
+    expect(body.data.startPaydayCycle.success).toBe(true);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(fetchMock.mock.invocationCallOrder[0]).toBeLessThan(
+      startSession.mock.invocationCallOrder[0]
+    );
+    startSession.mockRestore();
   });
 });
