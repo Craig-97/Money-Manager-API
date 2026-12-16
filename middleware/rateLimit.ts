@@ -43,7 +43,7 @@ const LIMITS: Limit[] = [
 const stores = new Set<MemoryStore>();
 
 // Clears every count, so tests don't carry attempts from one test into the next
-export const resetRateLimits = () => stores.forEach(store => store.resetAll());
+export const resetRateLimits = () => Promise.all([...stores].map(store => store.resetAll()));
 
 const argumentValue = (value: ValueNode, variables: Record<string, unknown>) => {
   if (value.kind === Kind.STRING) return value.value;

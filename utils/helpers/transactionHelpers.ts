@@ -14,6 +14,6 @@ export const withTransaction = async <T>(
     await session.abortTransaction();
     throw error;
   } finally {
-    session.endSession();
+    await session.endSession();
   }
 };

@@ -268,7 +268,7 @@ describe('startPaydayCycle', () => {
   it('sets the balance and moves on left-over payments that are paid or skipped', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const netflix = await createPayment(token, budgetId, 'Netflix', '2030-01-31');
-    const gym = await createPayment(token, budgetId, 'Gym', '2030-01-10');
+    await createPayment(token, budgetId, 'Gym', '2030-01-10');
 
     const body = await gql(
       START,
