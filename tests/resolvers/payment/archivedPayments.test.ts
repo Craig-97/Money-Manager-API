@@ -10,6 +10,9 @@ import {
   debtInterestFrom,
   type GqlBody
 } from '../../helpers';
+import { gqlWithPaydaysOn } from '../../helpers/today';
+
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -165,7 +168,7 @@ describe('deleting a payment that has records', () => {
     ).toBe('RECURRING_PAYMENT_NOT_FOUND');
     expect(
       errorCode(
-        await gql(
+        await gqlWithPaydaysOn(
           START,
           {
             input: {
@@ -190,7 +193,7 @@ describe('deleting a payment that has records', () => {
     await pay(token, budgetId, [old]);
     await remove(token, [old]);
 
-    const body = await gql(
+    const body = await gqlWithPaydaysOn(
       START,
       { input: { budgetId, payday: '2030-01-01', paidIntoBalance: 1000, leftOver: [] } },
       token

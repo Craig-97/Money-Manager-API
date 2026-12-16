@@ -6,7 +6,8 @@ import {
   clearDatabase,
   gql,
   errorCode,
-  createUserWithBudget
+  createUserWithBudget,
+  waitFor
 } from '../helpers';
 
 beforeAll(setupTestApp);
@@ -27,7 +28,9 @@ const LOGIN = `mutation ($email: String!, $password: String!) {
 
 // Requests a reset and returns the token from the link in the sent email
 const requestToken = async (email: string) => {
+  const sent = sendEmail.mock.calls.length;
   await gql(REQUEST, { email });
+  await waitFor(() => sendEmail.mock.calls.length > sent);
   const { text } = sendEmail.mock.calls.at(-1)![0];
   return text.match(/reset-password\?token=([a-f0-9]+)/)![1];
 };
@@ -38,7 +41,7 @@ describe('requestPasswordReset', () => {
     const body = await gql(REQUEST, { email });
     expect(body.errors).toBeUndefined();
     expect(body.data.requestPasswordReset.success).toBe(true);
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => sendEmail.mock.calls.length === 1);
     expect(sendEmail.mock.calls[0][0]).toMatchObject({
       to: email,
       subject: 'Reset your Money Manager password',
@@ -50,7 +53,34 @@ describe('requestPasswordReset', () => {
     const body = await gql(REQUEST, { email: 'nobody@example.com' });
     expect(body.errors).toBeUndefined();
     expect(body.data.requestPasswordReset.success).toBe(true);
+    // Sending happens after the reply, so give it the chance to wrongly happen
+    await new Promise(resolve => setTimeout(resolve, 100));
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('answers the same for a known and an unknown email', async () => {
+    const { email } = await createUserWithBudget({ withBudget: false });
+    const known = await gql(REQUEST, { email });
+    const unknown = await gql(REQUEST, { email: 'nobody@example.com' });
+    expect(known).toEqual(unknown);
+  });
+
+  it('answers the same when the email fails to send', async () => {
+    const { email } = await createUserWithBudget({ withBudget: false });
+    sendEmail.mockRejectedValueOnce(new Error('mail is down'));
+    const failing = await gql(REQUEST, { email });
+    await waitFor(() => sendEmail.mock.calls.length === 1);
+    const unknown = await gql(REQUEST, { email: 'nobody@example.com' });
+    expect(failing).toEqual(unknown);
+  });
+
+  it("doesn't wait for the email to send", async () => {
+    const { email } = await createUserWithBudget({ withBudget: false });
+    let finish!: () => void;
+    sendEmail.mockReturnValueOnce(new Promise<void>(resolve => (finish = resolve)));
+    const body = await gql(REQUEST, { email });
+    expect(body.data.requestPasswordReset.success).toBe(true);
+    finish();
   });
 
   it('stores only a hash of the token', async () => {

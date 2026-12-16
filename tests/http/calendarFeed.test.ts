@@ -8,6 +8,9 @@ import {
   createUserWithBudget,
   type Variables
 } from '../helpers';
+import mongoose from 'mongoose';
+import { Budget } from '../../models/budget/Budget';
+import { budgetForToken } from '../../routes/calendarFeed';
 import { addDays, occurrence, ukDay } from '../../utils/dates';
 
 beforeAll(setupTestApp);
@@ -383,5 +386,33 @@ describe('GET /cal/:token.ics', () => {
     expect(paidOff).toContain(
       `DTSTART;VALUE=DATE:${third.toISOString().slice(0, 10).replace(/-/g, '')}`
     );
+  });
+});
+
+describe('finding a feed by its token', () => {
+  const examined = async (token: string) => {
+    const plan = await budgetForToken(token).explain('executionStats');
+    const { executionStats } = plan as unknown as {
+      executionStats: { totalDocsExamined: number; nReturned: number };
+    };
+    return executionStats;
+  };
+
+  it('uses the token index rather than reading every budget', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const feedToken = await turnOn(token, budgetId);
+    // Budgets with no feed, as most are
+    await Budget.collection.insertMany(
+      Array.from({ length: 300 }, () => ({
+        user: new mongoose.Types.ObjectId(),
+        calendarFeed: { token: null }
+      }))
+    );
+    await Budget.syncIndexes();
+
+    expect(await examined(feedToken)).toMatchObject({ nReturned: 1, totalDocsExamined: 1 });
+    expect(await examined('a'.repeat(30))).toMatchObject({ nReturned: 0, totalDocsExamined: 0 });
+    expect((await fetchFeed(feedToken)).status).toBe(200);
+    expect((await fetchFeed('a'.repeat(30))).status).toBe(404);
   });
 });

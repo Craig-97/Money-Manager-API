@@ -92,7 +92,9 @@ const AccountSchema = new Schema<Account>(
     iconUrl: { type: String, default: null },
     balanceUpdatedAt: { type: Date, required: true }
   },
-  { timestamps: true }
+  // Every save checks the account hasn't changed since it was read, so a balance worked out from
+  // an old read can't overwrite a newer one
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 // For a budget's accounts, oldest first

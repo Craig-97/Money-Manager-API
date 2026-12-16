@@ -5,7 +5,9 @@ import express from 'express';
 import http from 'http';
 import cors from 'cors';
 import { json } from 'body-parser';
+import { databaseIsUp } from './db/mongodb';
 import { isAuth } from './middleware/isAuth';
+import { securityHeaders } from './middleware/securityHeaders';
 import { createAuthRateLimit } from './middleware/rateLimit';
 import { calendarFeed, calendarFeedRateLimit } from './routes/calendarFeed';
 import { schema } from './schema';
@@ -21,6 +23,9 @@ const allowedOrigins = () =>
 // Builds the express app and Apollo server without listening or connecting to the database
 export const createApp = async () => {
   const app = express();
+  // Don't tell every caller which framework answers
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
 
   // Behind a proxy or load balancer the client IP comes from X-Forwarded-For, which rate limiting
   // relies on. TRUST_PROXY is the number of proxies in front of the API (or an Express trust proxy value)
@@ -42,6 +47,15 @@ export const createApp = async () => {
 
   // Calendar apps fetch the feed with nothing but its address, so it comes before sign-in checks
   app.get('/cal/:file', calendarFeedRateLimit, calendarFeed);
+
+  // For the host's health check: no sign-in, no rate limit, and nothing in the body but the result
+  app.get('/health', async (_req, res) => {
+    const ok = await databaseIsUp();
+    res
+      .set('Cache-Control', 'no-store')
+      .status(ok ? 200 : 503)
+      .json({ ok });
+  });
 
   app.use(isAuth);
 
