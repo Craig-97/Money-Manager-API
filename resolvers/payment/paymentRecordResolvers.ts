@@ -54,6 +54,26 @@ export const latestOpenRecord = (
     .sort(NEWEST_FIRST)
     .session(session ?? null);
 
+/* The latest open pay or skip of each of these payments, from one query, by payment id */
+export const latestOpenRecords = async (
+  recurringPayments: (Types.ObjectId | string)[],
+  session?: ClientSession
+) => {
+  const records = await PaymentRecord.find({
+    recurringPayment: { $in: recurringPayments },
+    open: true,
+    kind: { $in: CYCLE_KINDS }
+  })
+    .sort(NEWEST_FIRST)
+    .session(session ?? null);
+  const latest = new Map<string, RecordDocument>();
+  for (const record of records) {
+    const key = String(record.recurringPayment);
+    if (!latest.has(key)) latest.set(key, record);
+  }
+  return latest;
+};
+
 // Open pays, skips and overpayments, oldest first, grouped by payment
 const openRecords = async (ids: Types.ObjectId[]) => {
   const records = await PaymentRecord.find({

@@ -3,7 +3,7 @@ import { isValidObjectId, type Types } from 'mongoose';
 import { NoteRepeat } from '../../constants/note/noteRepeat';
 import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
 import { Note } from '../../models/note/Note';
-import { RecurringPayment } from '../../models/payment/RecurringPayment';
+import { IN_USE, RecurringPayment } from '../../models/payment/RecurringPayment';
 import type { CreateNoteInput, UpdateNoteInput } from '../../types/note/noteTypes';
 import {
   NOTE_NOT_FOUND,
@@ -23,7 +23,10 @@ const checkNotePayment = async (
   budget: Types.ObjectId | string
 ) => {
   if (!payment) return;
-  if (!isValidObjectId(payment) || !(await RecurringPayment.exists({ _id: payment, budget }))) {
+  if (
+    !isValidObjectId(payment) ||
+    !(await RecurringPayment.exists({ _id: payment, budget, ...IN_USE }))
+  ) {
     throw NOTE_PAYMENT_NOT_FOUND(payment);
   }
 };
