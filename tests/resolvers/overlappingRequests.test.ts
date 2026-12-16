@@ -45,7 +45,6 @@ const REQUEST_RESET = `mutation ($email: String!) { requestPasswordReset(email: 
 const RESET = `mutation ($token: String!, $password: String!) {
   resetPassword(token: $token, password: $password) { token user { id } }
 }`;
-const LOGIN = `mutation ($email: String!, $password: String!) { login(email: $email, password: $password) { token } }`;
 
 const balances = async (token: string) => {
   const body = await gql(QUERY, undefined, token);
@@ -252,12 +251,6 @@ describe('undoing payments more than once', () => {
 });
 
 describe('password reset used twice', () => {
-  const tokenFor = async (email: string) => {
-    sendEmail.mockClear();
-    await gql(REQUEST_RESET, { email });
-    return sendEmail.mock.calls.at(-1)![0].text.match(/reset-password\?token=([a-f0-9]+)/)![1];
-  };
-
   it('keeps only the last link when several are asked for at the same moment', async () => {
     const { email } = await createUserWithBudget({ withBudget: false });
     sendEmail.mockClear();

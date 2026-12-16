@@ -429,7 +429,7 @@ const refreshSession = async (_: unknown, _1: unknown, req: Request) => {
     return startSession(claimed, req, { family: entry?.family ?? hash, keepHash: hash });
   }
 
-  let user = await User.findOne({
+  const user = await User.findOne({
     spentRefreshTokens: { $elemMatch: { hash, expires: { $gt: now } } }
   });
   const used = user?.spentRefreshTokens?.find(t => t.hash === hash);

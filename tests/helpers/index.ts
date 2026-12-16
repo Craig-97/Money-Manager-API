@@ -60,7 +60,7 @@ export const waitFor = async (check: () => boolean, timeoutMs = 3000) => {
 
 export const clearDatabase = async () => {
   // Every test starts from a client that hasn't made any login or reset attempts
-  resetRateLimits();
+  await resetRateLimits();
   await Promise.all(Object.values(mongoose.models).map(model => model.deleteMany({})));
 };
 

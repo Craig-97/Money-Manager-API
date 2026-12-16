@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    name: Type check and format
+    name: Type check, lint and format
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,10 +27,20 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/lint/package-lock.json
       - id: install
-        run: npm ci
+        # ESLint has its own packages in tools/lint, with the TypeScript 6 it needs
+        run: |
+          npm ci
+          npm ci --prefix tools/lint
       - name: Type check
         run: npx tsc --noEmit
+      - name: Lint
+        # Runs even if an earlier check failed, so one push reports every problem
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
       - name: Format
         # Runs even if an earlier check failed, so one push reports every problem
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
