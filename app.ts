@@ -5,6 +5,7 @@ import express from 'express';
 import http from 'http';
 import cors from 'cors';
 import { json } from 'body-parser';
+import { databaseIsUp } from './db/mongodb';
 import { isAuth } from './middleware/isAuth';
 import { createAuthRateLimit } from './middleware/rateLimit';
 import { calendarFeed, calendarFeedRateLimit } from './routes/calendarFeed';
@@ -42,6 +43,15 @@ export const createApp = async () => {
 
   // Calendar apps fetch the feed with nothing but its address, so it comes before sign-in checks
   app.get('/cal/:file', calendarFeedRateLimit, calendarFeed);
+
+  // For the host's health check: no sign-in, no rate limit, and nothing in the body but the result
+  app.get('/health', async (_req, res) => {
+    const ok = await databaseIsUp();
+    res
+      .set('Cache-Control', 'no-store')
+      .status(ok ? 200 : 503)
+      .json({ ok });
+  });
 
   app.use(isAuth);
 
