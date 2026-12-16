@@ -7,8 +7,6 @@ declare global {
       // The token is genuine but was cancelled by signing out everywhere or a password change
       isRevoked: boolean;
       userId?: string;
-      // Operations in the request, read once by the rate limiter
-      rootFields?: { name: string; email?: string }[];
     }
   }
 }
