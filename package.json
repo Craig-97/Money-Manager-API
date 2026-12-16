@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"**/*.ts\" \"!dist/**\"",
     "test": "jest",
-    "db:copy": "tsx scripts/copyLiveToDev.ts"
+    "db:copy": "tsx scripts/copyLiveToDev.ts",
+    "db:emails": "tsx scripts/normalizeEmails.ts"
   },
   "keywords": [],
   "author": "",

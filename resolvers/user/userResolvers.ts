@@ -35,6 +35,8 @@ import {
   parseInput,
   userDetails,
   newUser,
+  findUserByEmail,
+  findOtherUserByEmail,
   authLog,
   sendPasswordResetEmail
 } from '../../utils';
@@ -86,8 +88,7 @@ const login = async (
   { email, password }: { email: string; password: string },
   req: Request
 ) => {
-  // Saved trimmed, so a stray space when signing in still matches
-  const user = await User.findOne({ email: email.trim() });
+  const user = await findUserByEmail(email);
   if (!user) {
     authLog.warn({ event: 'login_failed', reason: 'unknown_email', ip: req.ip }, 'Sign in failed');
     throw USER_EMAIL_NOT_FOUND();
@@ -120,7 +121,7 @@ const createUser = async (user: RegisterInput) => {
   user = parseInput(newUser, user);
   validatePassword(user.password);
 
-  const existingUser = await User.findOne({ email: user.email });
+  const existingUser = await findUserByEmail(user.email);
   if (existingUser) {
     throw USER_EXISTS();
   }
@@ -138,7 +139,7 @@ const createUser = async (user: RegisterInput) => {
 
 // Always succeeds so the response doesn't reveal whether an account exists for the email
 const requestPasswordReset = async (_: unknown, { email }: { email: string }) => {
-  const user = await User.findOne({ email: email });
+  const user = await findUserByEmail(email);
   if (!user) {
     return { success: true };
   }
@@ -207,7 +208,7 @@ const updateCurrentUser = async (
   const user = await getUser(req.userId as string);
 
   const { firstName, surname, email } = parseInput(userDetails, input);
-  const taken = await User.findOne({ email, _id: { $ne: user._id } });
+  const taken = await findOtherUserByEmail(email, user._id);
   if (taken) {
     throw USER_EXISTS();
   }

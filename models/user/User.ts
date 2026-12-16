@@ -56,7 +56,10 @@ const UserSchema = new Schema<User>({
 });
 
 // Add indexes to the schema
-UserSchema.index({ email: 1 }, { unique: true }); // For login authentication
+UserSchema.index({ email: 1 }, { unique: true }); // Stops the same exact email being saved twice
+// Lets the case-insensitive email lookups use an index. Not unique: older accounts may differ only
+// by capitals, and a unique one would fail to build until they are sorted out.
+UserSchema.index({ email: 1 }, { name: 'email_ci', collation: { locale: 'en', strength: 2 } });
 UserSchema.index({ passwordResetTokenHash: 1 }, { sparse: true }); // For looking up a reset link's user
 UserSchema.index({ 'refreshTokens.hash': 1 }); // For looking up the user a refresh cookie belongs to
 
