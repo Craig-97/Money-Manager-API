@@ -384,7 +384,9 @@ const deleteAccount = async (_: unknown, { id }: { id: string }, req: Request) =
       { $set: { paysInto: null } }
     ).session(session);
     // Deleted first, so the accounts left to spend from are counted without it
-    await Account.deleteOne({ _id: account._id }).session(session);
+    const { deletedCount } = await Account.deleteOne({ _id: account._id }).session(session);
+    // Another delete of the same account got there first
+    if (!deletedCount) throw ACCOUNT_NOT_FOUND(id);
     await AccountRecord.deleteMany({ account: account._id }).session(session);
     await moveOffAccount(account, { expenses: false, session });
   });

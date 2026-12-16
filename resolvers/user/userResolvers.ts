@@ -114,6 +114,18 @@ const registerAndLogin = async (_: unknown, { input }: { input: RegisterInput },
   return login(_, { email: input.email, password: input.password }, req);
 };
 
+// The email's unique index is the last word on two requests for one address at the same moment:
+// the one that loses gets the same answer as if it had come second
+const saveWithUniqueEmail = async (user: { save: () => Promise<unknown> }) => {
+  try {
+    await user.save();
+  } catch (error) {
+    const { code, keyPattern } = (error ?? {}) as { code?: number; keyPattern?: object };
+    if (code === 11000 && keyPattern && 'email' in keyPattern) throw USER_EXISTS();
+    throw error;
+  }
+};
+
 // Registration. A new user always starts without a budget, which is made afterwards with
 // createBudget.
 const createUser = async (user: RegisterInput) => {
@@ -132,7 +144,7 @@ const createUser = async (user: RegisterInput) => {
     email: user.email,
     password: hashedPassword
   });
-  await createdUser.save();
+  await saveWithUniqueEmail(createdUser);
   authLog.info({ event: 'registered', userId: createdUser.id }, 'Registered');
 };
 
@@ -216,7 +228,7 @@ const updateCurrentUser = async (
   user.surname = surname;
   user.email = email;
   user.increment();
-  await user.save();
+  await saveWithUniqueEmail(user);
 
   return { user, success: true };
 };
