@@ -83,9 +83,19 @@ const getUser = async (id: string) => {
   return user;
 };
 
+export const PASSWORD_HASH_COST = 12;
+
 // Compared against when no account has the email, so an unknown email takes as long to refuse as a
-// wrong password does
-const DUMMY_PASSWORD_HASH = bcrypt.hash('not-a-real-password', 12);
+// wrong password does. Made on first use and kept, so a failure can't surface as an unhandled
+// rejection at startup; a failed attempt is dropped so the next sign in tries again.
+let dummyHash: Promise<string> | undefined;
+export const dummyPasswordHash = () => {
+  dummyHash ??= bcrypt.hash('not-a-real-password', PASSWORD_HASH_COST).catch(error => {
+    dummyHash = undefined;
+    throw error;
+  });
+  return dummyHash;
+};
 
 const login = async (
   _: unknown,
@@ -94,7 +104,7 @@ const login = async (
 ) => {
   const user = await findUserByEmail(email);
   if (!user) {
-    await bcrypt.compare(password, await DUMMY_PASSWORD_HASH);
+    await bcrypt.compare(password, await dummyPasswordHash());
     authLog.warn({ event: 'login_failed', reason: 'unknown_email', ip: req.ip }, 'Sign in failed');
     // The same error as a wrong password, so sign in can't be used to find out who has an account
     throw INVALID_LOGIN();
@@ -131,7 +141,7 @@ const createUser = async (user: RegisterInput) => {
   if (existingUser) {
     throw USER_EXISTS();
   }
-  const hashedPassword = await bcrypt.hash(user.password, 12);
+  const hashedPassword = await bcrypt.hash(user.password, PASSWORD_HASH_COST);
 
   const createdUser = new User({
     firstName: user.firstName,
@@ -198,7 +208,7 @@ const resetPassword = async (
 
   validatePassword(password);
 
-  user.password = await bcrypt.hash(password, 12);
+  user.password = await bcrypt.hash(password, PASSWORD_HASH_COST);
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.passwordResetTokenHash = undefined;
   user.passwordResetExpires = undefined;
@@ -248,7 +258,7 @@ const changePassword = async (
   }
   validatePassword(newPassword);
 
-  user.password = await bcrypt.hash(newPassword, 12);
+  user.password = await bcrypt.hash(newPassword, PASSWORD_HASH_COST);
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.increment();
   await user.save();

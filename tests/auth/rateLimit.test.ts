@@ -121,7 +121,9 @@ describe('password reset requests', () => {
     const blocked = await attempt(REQUEST, { email });
     expect(blocked.status).toBe(429);
     expect(errorCode(blocked.body)).toBe('TOO_MANY_REQUESTS');
-    await waitFor(() => sendEmail.mock.calls.length === 3);
+    // Sending happens after the reply, so give a wrongly sent fourth email the chance to show
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(sendEmail).toHaveBeenCalledTimes(3);
   });
 
   it('blocks an address that has no account in the same way', async () => {

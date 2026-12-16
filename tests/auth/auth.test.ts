@@ -1,4 +1,6 @@
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { dummyPasswordHash, PASSWORD_HASH_COST } from '../../resolvers/user/userResolvers';
 import {
   setupTestApp,
   teardownTestApp,
@@ -65,6 +67,13 @@ describe('registerAndLogin / login', () => {
     const unknownEmail = await gql(LOGIN, { email: 'nobody@example.com', password: 'wrong' });
     expect(unknownEmail.errors).toEqual(wrongPassword.errors);
     expect(unknownEmail.errors![0].message).toBe('Email or password is incorrect');
+  });
+
+  it('makes the dummy hash at the same cost as real password hashes', async () => {
+    await gql(REGISTER, { input });
+    const stored = await mongoose.model('User').findOne({ email: input.email });
+    expect(bcrypt.getRounds(await dummyPasswordHash())).toBe(bcrypt.getRounds(stored.password));
+    expect(bcrypt.getRounds(await dummyPasswordHash())).toBe(PASSWORD_HASH_COST);
   });
 
   it('checks the password against a dummy hash when the email is unknown', async () => {
