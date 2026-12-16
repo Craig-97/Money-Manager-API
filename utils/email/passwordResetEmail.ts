@@ -43,3 +43,31 @@ export const sendPasswordResetEmail = async ({
     `
   });
 };
+
+interface EmailChangedEmail {
+  to: string;
+  firstName?: string;
+  newEmail: string;
+}
+
+// Sent to the address the account used to have, so a change nobody meant to make gets noticed
+export const sendEmailChangedEmail = async ({ to, firstName, newEmail }: EmailChangedEmail) => {
+  const greeting = firstName ? `Hi ${firstName},` : 'Hi,';
+
+  await sendEmail({
+    to,
+    subject: 'Your Money Manager email address was changed',
+    text: [
+      greeting,
+      '',
+      `The email address on your Money Manager account was changed to ${newEmail}.`,
+      '',
+      "If this was you, there's nothing more to do. If it wasn't, reset your password straight away from the sign-in page and contact us."
+    ].join('\n'),
+    html: `
+      <p>${escapeHtml(greeting)}</p>
+      <p>The email address on your Money Manager account was changed to ${escapeHtml(newEmail)}.</p>
+      <p>If this was you, there's nothing more to do. If it wasn't, reset your password straight away from the sign-in page and contact us.</p>
+    `
+  });
+};

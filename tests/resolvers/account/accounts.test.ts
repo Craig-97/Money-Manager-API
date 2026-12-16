@@ -3,10 +3,14 @@ import {
   setupTestApp,
   teardownTestApp,
   clearDatabase,
-  gql,
   errorCode,
   createUserWithBudget
 } from '../../helpers';
+
+import { gqlWithPaydaysOn as gql } from '../../helpers/today';
+
+// Paydays in 2030 have come by the day the API thinks it is when they're started
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -1073,6 +1077,60 @@ describe('savings interest', () => {
     const stored = await mongoose.model('Account').findById(isa.id);
     expect(stored.interest.added).toHaveLength(1);
     expect(stored.balance).toBe(stored.interest.added[0].balanceAfter);
+  });
+
+  it('keeps a payment into savings marked paid while interest is being added', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const isa = await addSavings(token, budgetId, {
+      balance: 10000,
+      interest: { rate: 4.5, frequency: 'MONTHLY', day: 3 }
+    });
+    await dueSince(isa.id, { due: 10, countedFrom: 40 });
+    const topUp = (
+      await gql(
+        CREATE_PAYMENT,
+        { input: payment(budgetId, { amount: 500, paysInto: isa.id }) },
+        token
+      )
+    ).data.createRecurringPayment.recurringPayment;
+    // The £500 lands just after catching up has read the account, before it writes
+    const Account = mongoose.model('Account');
+    const find = Account.find.bind(Account);
+    let paidMidway = false;
+    const spy = jest.spyOn(Account, 'find').mockImplementation((...args: unknown[]) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const query: any = (find as any)(...args);
+      if (paidMidway || !(args[0] as Record<string, unknown>)?.['interest.nextDate']) return query;
+      const exec = query.exec.bind(query);
+      query.exec = async () => {
+        const read = await exec();
+        paidMidway = true;
+        const paid = await gql(
+          PAID,
+          { input: { budgetId, recurringPaymentIds: [topUp.id], oneOffPaymentIds: [] } },
+          token
+        );
+        expect(paid.errors).toBeUndefined();
+        return read;
+      };
+      return query;
+    });
+
+    try {
+      await gql(CATCH_UP, { budgetId }, token);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(paidMidway).toBe(true);
+    // Whatever happened to that attempt, the next one has nothing to lose
+    await catchUp(token, budgetId);
+
+    const stored = await Account.findById(isa.id);
+    expect(stored.interest.added).toHaveLength(1);
+    const [{ amount, balanceAfter }] = stored.interest.added;
+    expect(amount).toBeGreaterThan(30);
+    expect(stored.balance).toBe(Math.round((10500 + amount) * 100) / 100);
+    expect(balanceAfter).toBe(stored.balance);
   });
 
   it('adds a fixed term’s interest when it matures, then stops', async () => {

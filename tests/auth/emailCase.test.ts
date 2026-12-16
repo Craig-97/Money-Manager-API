@@ -18,8 +18,8 @@ const LOGIN = `mutation ($email: String!, $password: String!) {
   login(email: $email, password: $password) { user { id email } }
 }`;
 const RESET = `mutation ($email: String!) { requestPasswordReset(email: $email) { success } }`;
-const UPDATE = `mutation ($input: UserDetailsInput!) {
-  updateCurrentUser(input: $input) { user { email } }
+const UPDATE = `mutation ($input: UserDetailsInput!, $currentPassword: String) {
+  updateCurrentUser(input: $input, currentPassword: $currentPassword) { user { email } }
 }`;
 const person = { password: 'Secret123', firstName: 'Ann', surname: 'Lee' };
 
@@ -73,14 +73,20 @@ describe('email case', () => {
 
     const taken = await gql(
       UPDATE,
-      { input: { firstName: 'B', surname: 'B', email: 'ANN@example.com' } },
+      {
+        input: { firstName: 'B', surname: 'B', email: 'ANN@example.com' },
+        currentPassword: person.password
+      },
       auth
     );
     expect(errorCode(taken)).toBe('USER_EXISTS');
 
     const changed = await gql(
       UPDATE,
-      { input: { firstName: 'B', surname: 'B', email: 'Robert@Example.com' } },
+      {
+        input: { firstName: 'B', surname: 'B', email: 'Robert@Example.com' },
+        currentPassword: person.password
+      },
       auth
     );
     expect(changed.data.updateCurrentUser.user.email).toBe('robert@example.com');
