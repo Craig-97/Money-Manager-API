@@ -34,7 +34,11 @@ const PING_TIMEOUT_MS = 2000;
 
 // True when the database answers a ping. Never throws, and never says why it failed.
 export const databaseIsUp = async () => {
-  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) return false;
+  if (
+    mongoose.connection.readyState !== mongoose.ConnectionStates.connected ||
+    !mongoose.connection.db
+  )
+    return false;
   try {
     await mongoose.connection.db.admin().ping({ maxTimeMS: PING_TIMEOUT_MS });
     return true;

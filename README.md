@@ -11,7 +11,7 @@ Needs Node 24 or later and a MongoDB database to use as the dev copy.
 2. Add a `.env` file with at least `MONGODB_DEV_CONNECTION_STRING` and `JWT_KEY` (see below)
 3. `npm start` runs the API on `http://localhost:4000/graphql` and restarts it when files change
 
-The front end's dev server sends `/graphql` here through its proxy, and its `npm run start:local` starts this API and the app together when both repos are cloned side by side. `npm test` runs the Jest tests, and `npm run typecheck` checks the types.
+The front end's dev server sends `/graphql` here through its proxy, and its `npm run start:local` starts this API and the app together when both repos are cloned side by side. `npm test` runs the Jest tests, and `npm run typecheck` checks the types. `npm run lint` runs ESLint (including checks for promises that are never awaited); run `npm run lint:install` once first, as ESLint has its own packages in `tools/lint` (see [its README](tools/lint/README.md) for why).
 
 ## Health check
 

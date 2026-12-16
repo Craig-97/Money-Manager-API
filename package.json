@@ -2,7 +2,6 @@
   "name": "graphql-mongo-server",
   "version": "1.0.0",
   "description": "",
-  "main": "server.js",
   "engines": {
     "node": ">=24"
   },
@@ -11,11 +10,13 @@
     "build": "tsc -p tsconfig.build.json",
     "start:prod": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "lint": "node tools/lint/node_modules/eslint/bin/eslint.js .",
     "format": "prettier --write \"**/*.ts\" \"!dist/**\"",
     "test": "jest",
     "db:copy": "tsx scripts/copyLiveToDev.ts",
     "db:emails": "tsx scripts/normalizeEmails.ts",
-    "db:payment-names": "tsx scripts/fixPaymentNames.ts"
+    "db:payment-names": "tsx scripts/fixPaymentNames.ts",
+    "lint:install": "npm ci --prefix tools/lint"
   },
   "keywords": [],
   "author": "",
@@ -23,14 +24,14 @@
   "dependencies": {
     "@apollo/server": "^5.5.1",
     "@as-integrations/express5": "^1.1.2",
+    "@graphql-tools/merge": "^9.2.6",
+    "@graphql-tools/schema": "^10.1.3",
     "bcryptjs": "^3.0.3",
-    "body-parser": "^2.4.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.0",
     "graphql": "^16.14.2",
-    "graphql-tools": "^9.0.37",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
     "nodemailer": "^10.6.7",

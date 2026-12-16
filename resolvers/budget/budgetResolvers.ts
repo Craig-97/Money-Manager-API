@@ -74,7 +74,6 @@ import {
   payDebtOn,
   addDays,
   nextOccurrence,
-  occurrencesBefore,
   ukDay
 } from '../../utils';
 import { BatchedWrites, directWrites, type Writes } from '../payment/paymentWrites';
@@ -768,7 +767,7 @@ const logDebtOverpayment = async (
     accrueDebt(payment);
     payment.debt.balance = roundPence(payment.debt.balance - amount);
     const account = writes.accountFor(payment.account);
-    await writes.add(
+    writes.add(
       new PaymentRecord({
         budget: payment.budget,
         recurringPayment: payment._id,

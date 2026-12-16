@@ -22,4 +22,4 @@ const startServer = async () => {
   logger.info({ port: PORT }, 'Server running');
 };
 
-startServer();
+void startServer();
