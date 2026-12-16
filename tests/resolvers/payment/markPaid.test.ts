@@ -157,3 +157,32 @@ describe('marking a recurring payment paid for a date', () => {
     expect(errorCode(badUnpaid)).toBe('BAD_USER_INPUT');
   });
 });
+
+describe('payments changed at the same moment', () => {
+  it('pays once when the same request is sent at the same moment', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const { id } = await makePayment(token, budgetId, 'Rent');
+
+    const bodies = await Promise.all(
+      Array.from({ length: 5 }, () => payDate(token, budgetId, id, FIRST))
+    );
+
+    expect(bodies.map(body => body.errors)).toEqual(Array(5).fill(undefined));
+    const after = await pay(token, budgetId, { recurringPayments: [] });
+    expect(bankBalance(after)).toBe(900);
+    expect(dueDays(after)).toEqual([SECOND]);
+  });
+
+  it('marks different payments paid in parallel without failing', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payments = await Promise.all(
+      ['Rent', 'Gym', 'Phone', 'Water'].map(name => makePayment(token, budgetId, name))
+    );
+
+    const bodies = await Promise.all(payments.map(({ id }) => payDate(token, budgetId, id, FIRST)));
+
+    expect(bodies.map(body => body.errors)).toEqual(Array(4).fill(undefined));
+    const after = await pay(token, budgetId, { recurringPayments: [] });
+    expect(bankBalance(after)).toBe(600);
+  });
+});
