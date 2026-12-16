@@ -3,13 +3,17 @@ import {
   setupTestApp,
   teardownTestApp,
   clearDatabase,
-  gql,
   errorCode,
   createUserWithBudget,
   GqlBody,
   Variables,
   debtInterestFrom
 } from '../../helpers';
+
+import { gqlWithPaydaysOn as gql } from '../../helpers/today';
+
+// Paydays in 2030 have come by the day the API thinks it is when they're started
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -471,11 +475,15 @@ describe('records follow their payment', () => {
   });
 
   it('go when the budget is deleted', async () => {
-    const { token, budgetId } = await createUserWithBudget();
+    const { token, budgetId, password } = await createUserWithBudget();
     const payment = await recurring(token, budgetId);
     await pay(token, budgetId, [payment.id]);
 
-    await gql(`mutation { deleteCurrentUser { success } }`, {}, token);
+    await gql(
+      `mutation ($p: String) { deleteCurrentUser(currentPassword: $p) { success } }`,
+      { p: password },
+      token
+    );
 
     expect(await records().countDocuments()).toBe(0);
   });

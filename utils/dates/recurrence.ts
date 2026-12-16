@@ -66,38 +66,58 @@ export const occurrence = (first: Date, frequency: PaymentFrequency, k: number) 
   });
 };
 
+/*
+ * Which occurrence, counting the first as 0, is the first on or after `from`, or MAX_OCCURRENCES
+ * when there isn't one that close. The count is worked out from the gap rather than by stepping
+ * through every date since the first, then nudged: a month-based date moved to the end of a shorter
+ * month, or a time of day, can put the estimate one out either way.
+ */
+const firstOnOrAfter = (first: Date, frequency: PaymentFrequency, from: Date) => {
+  const days = DAY_STEPS[frequency];
+  const estimate = days
+    ? Math.floor(daysBetween(first, from) / days)
+    : Math.floor(
+        ((from.getUTCFullYear() - first.getUTCFullYear()) * 12 +
+          from.getUTCMonth() -
+          first.getUTCMonth()) /
+          (MONTH_STEPS[frequency] ?? 1)
+      );
+  // An invalid `from` is never reached, as no date is on or after it
+  if (!Number.isFinite(estimate)) return MAX_OCCURRENCES;
+
+  let k = Math.min(Math.max(estimate, 0), MAX_OCCURRENCES);
+  while (k > 0 && occurrence(first, frequency, k - 1) >= from) k--;
+  while (k < MAX_OCCURRENCES && occurrence(first, frequency, k) < from) k++;
+  return k;
+};
+
 /* The first date the payment falls on that is on or after `from`, or null once it has ended */
 export const nextOccurrence = (
   { firstPaymentDate, frequency, lastPaymentDate }: Schedule,
   from: Date
 ) => {
-  for (let k = 0; k < MAX_OCCURRENCES; k++) {
-    const date = occurrence(firstPaymentDate, frequency, k);
-    if (lastPaymentDate && date > lastPaymentDate) return null;
-    if (date >= from) return date;
-  }
-  return null;
+  const k = firstOnOrAfter(firstPaymentDate, frequency, from);
+  if (k >= MAX_OCCURRENCES) return null;
+  const date = occurrence(firstPaymentDate, frequency, k);
+  return lastPaymentDate && date > lastPaymentDate ? null : date;
 };
 
 /* The date the payment fell on before `date`, or null when `date` is its first */
 export const previousOccurrence = ({ firstPaymentDate, frequency }: Schedule, date: Date) => {
-  let previous: Date | null = null;
-  for (let k = 0; k < MAX_OCCURRENCES; k++) {
-    const next = occurrence(firstPaymentDate, frequency, k);
-    if (next >= date) return previous;
-    previous = next;
-  }
-  return previous;
+  const k = firstOnOrAfter(firstPaymentDate, frequency, date);
+  return k > 0 ? occurrence(firstPaymentDate, frequency, k - 1) : null;
 };
 
 /* Every date the payment falls on from `from` up to, but not including, `until` */
-export const occurrencesBefore = (schedule: Schedule, from: Date, until: Date) => {
+export const occurrencesBefore = (
+  { firstPaymentDate, frequency, lastPaymentDate }: Schedule,
+  from: Date,
+  until: Date
+) => {
   const dates: Date[] = [];
-  for (
-    let date = nextOccurrence(schedule, from);
-    date && date < until;
-    date = nextOccurrence(schedule, addDays(date, 1))
-  ) {
+  for (let k = firstOnOrAfter(firstPaymentDate, frequency, from); k < MAX_OCCURRENCES; k++) {
+    const date = occurrence(firstPaymentDate, frequency, k);
+    if ((lastPaymentDate && date > lastPaymentDate) || !(date < until)) break;
     dates.push(date);
   }
   return dates;

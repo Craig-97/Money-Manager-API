@@ -5,11 +5,6 @@ export const USER_NOT_FOUND = (id: unknown) =>
     extensions: { code: 'USER_NOT_FOUND' }
   });
 
-export const USER_EMAIL_NOT_FOUND = () =>
-  new GraphQLError(`We couldn't find a user with that email address`, {
-    extensions: { code: 'USER_EMAIL_NOT_FOUND' }
-  });
-
 export const USER_EXISTS = () =>
   new GraphQLError(`Account with that email address already exists`, {
     extensions: { code: 'USER_EXISTS' }
