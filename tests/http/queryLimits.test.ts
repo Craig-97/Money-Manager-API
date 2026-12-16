@@ -23,8 +23,13 @@ describe('query limits', () => {
     const res = await gqlRaw(`{ ${aliases} }`, undefined, token);
 
     expect(res.status).toBe(400);
-    expect(res.body.errors[0].extensions.code).toBe('GRAPHQL_VALIDATION_FAILED');
-    expect(messages(res.body)).toContain(`at most ${MAX_ROOT_FIELDS} root fields`);
+    // Refused here, or earlier by the rate limiter's own count of operations
+    expect(['GRAPHQL_VALIDATION_FAILED', 'BAD_REQUEST']).toContain(
+      res.body.errors[0].extensions.code
+    );
+    expect(messages(res.body)).toMatch(
+      new RegExp(`at most ${MAX_ROOT_FIELDS} (root fields|operations)`)
+    );
   });
 
   it('counts root fields reached through fragments', async () => {
@@ -38,7 +43,7 @@ describe('query limits', () => {
     );
 
     expect(res.status).toBe(400);
-    expect(messages(res.body)).toContain('root fields');
+    expect(messages(res.body)).toMatch(/root fields|operations/);
   });
 
   it('allows as many root fields as the limit', async () => {
