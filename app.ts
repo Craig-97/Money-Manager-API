@@ -6,6 +6,7 @@ import http from 'http';
 import cors from 'cors';
 import { json } from 'body-parser';
 import { isAuth } from './middleware/isAuth';
+import { securityHeaders } from './middleware/securityHeaders';
 import { createAuthRateLimit } from './middleware/rateLimit';
 import { calendarFeed, calendarFeedRateLimit } from './routes/calendarFeed';
 import { schema } from './schema';
@@ -21,6 +22,9 @@ const allowedOrigins = () =>
 // Builds the express app and Apollo server without listening or connecting to the database
 export const createApp = async () => {
   const app = express();
+  // Don't tell every caller which framework answers
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
 
   // Behind a proxy or load balancer the client IP comes from X-Forwarded-For, which rate limiting
   // relies on. TRUST_PROXY is the number of proxies in front of the API (or an Express trust proxy value)
