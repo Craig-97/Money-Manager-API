@@ -257,7 +257,10 @@ const updateCurrentUser = async (
 
   if (emailChanged) {
     // Anyone else signed in, such as whoever held a stolen session, has to sign in again
-    await signOutOtherDevices(user, req);
+    // The email has already changed, so a failure here is logged rather than reported as one
+    await signOutOtherDevices(user, req).catch(error =>
+      logger.error({ err: error, userId: user.id }, 'Could not sign out other devices')
+    );
     authLog.info({ event: 'email_changed', userId: user.id, ip: req.ip }, 'Email changed');
     // Not awaited: the change stands even if the mail server is down
     sendEmailChangedEmail({ to: previousEmail, firstName, newEmail: email }).catch(error =>
