@@ -38,10 +38,11 @@ export const accrueDebt = (payment: DebtPayment, to: Date = ukDay()) => {
 
 /*
  * Payments towards a debt on their dates, in order, even when they're marked paid later: each adds
- * the interest built up to its date, then comes off. Never goes below nothing. The record keeps
- * what had built up before, so undoing puts it back.
+ * the interest built up to its date, then comes off. Each takes the payment, or less when that's
+ * all that's owed, so the last one never takes more than the debt (`paid` is what came out in
+ * total). The record keeps what had built up before, so undoing puts it back.
  */
-export const payDebtOn = (payment: DebtPayment, dates: Date[]): RecordDebt => {
+export const payDebtOn = (payment: DebtPayment, dates: Date[]): RecordDebt & { paid: number } => {
   const debt = payment.debt!;
   const before = { accruedBefore: debt.accrued ?? 0, accruedToBefore: debt.accruedTo ?? null };
   const start = debt.balance;
@@ -53,9 +54,11 @@ export const payDebtOn = (payment: DebtPayment, dates: Date[]): RecordDebt => {
     debt.balance = Math.max(0, roundPence(debt.balance + added - payment.amount));
     debt.accrued = 0;
   }
+  const reduction = roundPence(start - debt.balance);
   return {
     interest: roundPence(interest),
-    reduction: roundPence(start - debt.balance),
+    reduction,
+    paid: roundPence(interest + reduction),
     balanceAfter: debt.balance,
     ...before
   };

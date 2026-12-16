@@ -452,6 +452,10 @@ const handle = async (
     ...paid
   }).save({ session });
   payment.nextDueDate = nextOccurrence(payment, addDays(dates[dates.length - 1], 1));
+  // A debt paid to nothing has no more payments to make; undoing brings its date back
+  if (kind === PaymentRecordKind.PAID && payment.debt && paid.debt?.balanceAfter === 0) {
+    payment.nextDueDate = null;
+  }
   return true;
 };
 
@@ -464,11 +468,11 @@ const recordAlreadyPaid = async (
   payment: RecurringPaymentDocument,
   { dates, session, open }: { dates: Date[]; session: ClientSession; open: boolean }
 ) => {
-  const debt = payment.debt && dates.length ? payDebtOn(payment, dates) : undefined;
+  const { paid, ...debt } = payment.debt && dates.length ? payDebtOn(payment, dates) : {};
   const transfer = await payInto(payment, { times: dates.length, session });
   return handle(payment, PaymentRecordKind.PAID, dates, session, {
     balanceChange: 0,
-    debt,
+    debt: paid === undefined ? undefined : (debt as RecordDebt),
     transfer,
     open
   });
@@ -572,14 +576,15 @@ const markPaymentsPaid = async (
       if (next < date) throw PAYMENT_DATE_CHANGED();
       // A debt has the interest up to its date added, even when it's marked paid late, then the
       // payment taken off
-      const debt = payment.debt ? payDebtOn(payment, [next]) : undefined;
-      const change = balanceChange(payment);
+      const { paid, ...debt } = payment.debt ? payDebtOn(payment, [next]) : {};
+      // The last payment of a debt takes only what's owed, interest included
+      const change = paid === undefined ? balanceChange(payment) : paid ? -paid : 0;
       const account = await accountFor(budgetId, { account: payment.account, session });
       const transfer = await payInto(payment, { times: 1, session });
       await handle(payment, PaymentRecordKind.PAID, [next], session, {
         balanceChange: change,
         account,
-        debt,
+        debt: paid === undefined ? undefined : (debt as RecordDebt),
         transfer
       });
       return { amount: change, account };

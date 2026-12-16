@@ -98,6 +98,7 @@ describe('interest worked out each day', () => {
     expect(payDebtOn(payment, [day('2026-10-01'), day('2026-11-01')])).toEqual({
       interest: 60.41,
       reduction: 139.59,
+      paid: 200,
       balanceAfter: 3510.41,
       // What had built up before, for undo
       accruedBefore: 0,
