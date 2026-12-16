@@ -297,14 +297,17 @@ describe('which payday can be started', () => {
     expect(today.data.startPaydayCycle.budget.bankBalance).toBe(2500);
   });
 
-  it.each(['2019-01-31', '9999-12-31'])('refuses %s without changing the balance', async payday => {
+  it.each([
+    ['2019-01-31', 'PAYDAY_ALREADY_STARTED'],
+    ['9999-12-31', 'PAYDAY_IN_FUTURE']
+  ])('refuses %s without changing the balance', async (payday, code) => {
     const { token, budgetId } = await createUserWithBudget();
     await cycleStartedOn(budgetId, day(-31));
     const before = await balanceOf(token);
 
     const body = await startOn(token, budgetId, payday);
 
-    expect(errorCode(body)).toBe(payday < '2020' ? 'PAYDAY_ALREADY_STARTED' : 'PAYDAY_IN_FUTURE');
+    expect(errorCode(body)).toBe(code);
     expect(await balanceOf(token)).toEqual(before);
   });
 
