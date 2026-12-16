@@ -460,14 +460,16 @@ describe('records follow their payment', () => {
     expect(updated.history).toEqual([expect.objectContaining({ kind: 'PAID', open: false })]);
   });
 
-  it('go when the payment is deleted', async () => {
+  it('stay when the payment is deleted, which keeps it out of sight rather than removing it', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const payment = await recurring(token, budgetId, { debt: card });
     await pay(token, budgetId, [payment.id]);
+    const before = await records().countDocuments();
 
     await gql(DELETE_RECURRING, { ids: [payment.id] }, token);
 
-    expect(await records().countDocuments()).toBe(0);
+    expect(await records().countDocuments()).toBe(before);
+    expect(await records().countDocuments({ recurringPayment: payment.id })).toBe(before);
   });
 
   it('go when the budget is deleted', async () => {
