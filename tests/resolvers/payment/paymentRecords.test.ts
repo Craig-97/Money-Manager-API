@@ -471,11 +471,15 @@ describe('records follow their payment', () => {
   });
 
   it('go when the budget is deleted', async () => {
-    const { token, budgetId } = await createUserWithBudget();
+    const { token, budgetId, password } = await createUserWithBudget();
     const payment = await recurring(token, budgetId);
     await pay(token, budgetId, [payment.id]);
 
-    await gql(`mutation { deleteCurrentUser { success } }`, {}, token);
+    await gql(
+      `mutation ($p: String) { deleteCurrentUser(currentPassword: $p) { success } }`,
+      { p: password },
+      token
+    );
 
     expect(await records().countDocuments()).toBe(0);
   });

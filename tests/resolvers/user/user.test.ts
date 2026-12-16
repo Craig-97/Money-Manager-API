@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import * as mailer from '../../../utils/email/mailer';
 import {
   setupTestApp,
   teardownTestApp,
@@ -11,6 +12,9 @@ import {
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
 beforeEach(clearDatabase);
+
+const sendEmail = jest.spyOn(mailer, 'sendEmail').mockResolvedValue(undefined);
+beforeEach(() => sendEmail.mockReset().mockResolvedValue(undefined));
 
 const USER_FIELDS = 'id email firstName surname budget';
 
@@ -48,23 +52,136 @@ describe('registerAndLogin', () => {
 const LOGIN = `mutation ($email: String!, $password: String!) { login(email: $email, password: $password) { token } }`;
 
 describe('updateCurrentUser', () => {
-  const UPDATE = `mutation ($input: UserDetailsInput!) {
-    updateCurrentUser(input: $input) { success user { firstName surname email } }
+  const UPDATE = `mutation ($input: UserDetailsInput!, $currentPassword: String) {
+    updateCurrentUser(input: $input, currentPassword: $currentPassword) { success user { firstName surname email } }
   }`;
+  const users = () => mongoose.model('User');
 
-  it("changes the signed-in user's name and email", async () => {
-    const { token } = await createUserWithBudget();
+  it('changes the name without a password', async () => {
+    const { token, email } = await createUserWithBudget();
 
     const body = await gql(
       UPDATE,
-      { input: { firstName: ' Sam ', surname: 'Jones', email: 'sam@example.com' } },
+      { input: { firstName: ' Sam ', surname: 'Jones', email } },
       token
     );
 
     expect(body.data.updateCurrentUser).toEqual({
       success: true,
-      user: { firstName: 'Sam', surname: 'Jones', email: 'sam@example.com' }
+      user: { firstName: 'Sam', surname: 'Jones', email }
     });
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('changes the email when the current password is right', async () => {
+    const { token, password } = await createUserWithBudget();
+
+    const body = await gql(
+      UPDATE,
+      {
+        input: { firstName: 'Sam', surname: 'Jones', email: 'sam@example.com' },
+        currentPassword: password
+      },
+      token
+    );
+
+    expect(body.data.updateCurrentUser.user.email).toBe('sam@example.com');
+  });
+
+  it('refuses an email change with no password, and the email stays', async () => {
+    const { token, email, user } = await createUserWithBudget();
+
+    const body = await gql(
+      UPDATE,
+      { input: { firstName: 'A', surname: 'B', email: 'sam@example.com' } },
+      token
+    );
+
+    expect(errorCode(body)).toBe('CURRENT_PASSWORD_REQUIRED');
+    expect(body.errors?.[0].message).toMatch(/refresh/i);
+    expect((await users().findById(user.id))?.get('email')).toBe(email);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('refuses an email change with a wrong password, and the email stays', async () => {
+    const { token, email, user } = await createUserWithBudget();
+
+    const body = await gql(
+      UPDATE,
+      {
+        input: { firstName: 'A', surname: 'B', email: 'sam@example.com' },
+        currentPassword: 'wrong-password1'
+      },
+      token
+    );
+
+    expect(errorCode(body)).toBe('INVALID_CREDENTIALS');
+    expect((await users().findById(user.id))?.get('email')).toBe(email);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('clears outstanding password reset links when the email changes', async () => {
+    const { token, password, user } = await createUserWithBudget();
+    await users().updateOne(
+      { _id: user.id },
+      { passwordResetTokenHash: 'abc', passwordResetExpires: new Date(Date.now() + 60_000) }
+    );
+
+    await gql(
+      UPDATE,
+      {
+        input: { firstName: 'A', surname: 'B', email: 'sam@example.com' },
+        currentPassword: password
+      },
+      token
+    );
+
+    const stored = await users().findById(user.id);
+    expect(stored?.get('passwordResetTokenHash')).toBeUndefined();
+    expect(stored?.get('passwordResetExpires')).toBeUndefined();
+  });
+
+  it('keeps reset links when only the name changes', async () => {
+    const { token, email, user } = await createUserWithBudget();
+    await users().updateOne({ _id: user.id }, { passwordResetTokenHash: 'abc' });
+
+    await gql(UPDATE, { input: { firstName: 'New', surname: 'Name', email } }, token);
+
+    expect((await users().findById(user.id))?.get('passwordResetTokenHash')).toBe('abc');
+  });
+
+  it('emails the old address when the email changes', async () => {
+    const { token, password, email } = await createUserWithBudget();
+
+    await gql(
+      UPDATE,
+      {
+        input: { firstName: 'A', surname: 'B', email: 'sam@example.com' },
+        currentPassword: password
+      },
+      token
+    );
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: email });
+    expect(sendEmail.mock.calls[0][0].text).toContain('sam@example.com');
+  });
+
+  it('still changes the email when the notice cannot be sent', async () => {
+    sendEmail.mockRejectedValue(new Error('smtp down'));
+    const { token, password } = await createUserWithBudget();
+
+    const body = await gql(
+      UPDATE,
+      {
+        input: { firstName: 'A', surname: 'B', email: 'sam@example.com' },
+        currentPassword: password
+      },
+      token
+    );
+
+    expect(body.errors).toBeUndefined();
+    expect(body.data.updateCurrentUser.user.email).toBe('sam@example.com');
   });
 
   it('refuses an email someone else uses', async () => {
@@ -73,7 +190,10 @@ describe('updateCurrentUser', () => {
 
     const body = await gql(
       UPDATE,
-      { input: { firstName: 'A', surname: 'B', email: first.email } },
+      {
+        input: { firstName: 'A', surname: 'B', email: first.email },
+        currentPassword: second.password
+      },
       second.token
     );
 
@@ -120,13 +240,32 @@ describe('changePassword', () => {
 });
 
 describe('deleteCurrentUser', () => {
-  const DELETE_ME = `mutation { deleteCurrentUser { success } }`;
+  const DELETE_ME = `mutation ($currentPassword: String) { deleteCurrentUser(currentPassword: $currentPassword) { success } }`;
+
+  it('refuses without a password, and the user stays', async () => {
+    const { token, user } = await createUserWithBudget();
+
+    const body = await gql(DELETE_ME, undefined, token);
+
+    expect(errorCode(body)).toBe('CURRENT_PASSWORD_REQUIRED');
+    expect(body.errors?.[0].message).toMatch(/refresh/i);
+    expect(await mongoose.model('User').countDocuments({ _id: user.id })).toBe(1);
+  });
+
+  it('refuses a wrong password, and the user stays', async () => {
+    const { token, user } = await createUserWithBudget();
+
+    const body = await gql(DELETE_ME, { currentPassword: 'wrong-password1' }, token);
+
+    expect(errorCode(body)).toBe('INVALID_CREDENTIALS');
+    expect(await mongoose.model('User').countDocuments({ _id: user.id })).toBe(1);
+  });
 
   it('deletes the signed-in user only', async () => {
     const { token, email, password } = await createUserWithBudget();
     const other = await createUserWithBudget();
 
-    const body = await gql(DELETE_ME, undefined, token);
+    const body = await gql(DELETE_ME, { currentPassword: password }, token);
 
     expect(body.data.deleteCurrentUser.success).toBe(true);
     expect(errorCode(await gql(LOGIN, { email, password }))).toBe('USER_EMAIL_NOT_FOUND');
@@ -136,7 +275,7 @@ describe('deleteCurrentUser', () => {
   });
 
   it('deletes the budget and everything on it', async () => {
-    const { token, user, budgetId } = await createUserWithBudget({
+    const { token, user, budgetId, password } = await createUserWithBudget({
       budget: {
         oneOffPayments: [
           { name: 'Gift', amount: 20, dueDate: '2030-01-01', type: 'EXPENSE', category: 'GENERAL' }
@@ -166,7 +305,7 @@ describe('deleteCurrentUser', () => {
       expect(await count(model, { budget: budgetId })).toBe(1);
     }
 
-    const body = await gql(DELETE_ME, undefined, token);
+    const body = await gql(DELETE_ME, { currentPassword: password }, token);
 
     expect(body.errors).toBeUndefined();
     expect(await count('User', { _id: user.id })).toBe(0);

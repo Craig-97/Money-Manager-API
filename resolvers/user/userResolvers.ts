@@ -21,6 +21,7 @@ import {
   USER_EXISTS,
   USER_DELETE_FAILED,
   INVALID_CREDENTIALS,
+  CURRENT_PASSWORD_REQUIRED,
   PASSWORD_RESET_TOKEN_INVALID,
   REFRESH_TOKEN_INVALID,
   MAX_REFRESH_TOKENS,
@@ -36,7 +37,9 @@ import {
   userDetails,
   newUser,
   authLog,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  sendEmailChangedEmail,
+  logger
 } from '../../utils';
 
 const PASSWORD_RESET_EXPIRY_MINUTES = 60;
@@ -197,26 +200,57 @@ const resetPassword = async (
   return startSession(user, req);
 };
 
-// Acts on the user the token belongs to, so nobody can change someone else's details
+// Changing the email or deleting the account needs the current password, so a stolen or left-open
+// session can't take the account over. A missing password gets its own code, for tabs opened
+// before the password prompt existed
+const confirmPassword = async (user: UserDocument, currentPassword?: string | null) => {
+  if (!currentPassword) {
+    throw CURRENT_PASSWORD_REQUIRED();
+  }
+  if (!(await bcrypt.compare(currentPassword, user.password))) {
+    throw INVALID_CREDENTIALS();
+  }
+};
+
+// Acts on the user the token belongs to, so nobody can change someone else's details. Name changes
+// alone need no password; a different email does.
 const updateCurrentUser = async (
   _: unknown,
-  { input }: { input: UserDetailsInput },
+  { input, currentPassword }: { input: UserDetailsInput; currentPassword?: string | null },
   req: Request
 ) => {
   checkAuth(req);
   const user = await getUser(req.userId as string);
 
   const { firstName, surname, email } = parseInput(userDetails, input);
-  const taken = await User.findOne({ email, _id: { $ne: user._id } });
-  if (taken) {
-    throw USER_EXISTS();
+  const emailChanged = email !== user.email;
+  if (emailChanged) {
+    await confirmPassword(user, currentPassword);
+    const taken = await User.findOne({ email, _id: { $ne: user._id } });
+    if (taken) {
+      throw USER_EXISTS();
+    }
   }
 
+  const previousEmail = user.email;
   user.firstName = firstName;
   user.surname = surname;
   user.email = email;
+  if (emailChanged) {
+    // A reset link already sent to the old address must not work any more
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpires = undefined;
+  }
   user.increment();
   await user.save();
+
+  if (emailChanged) {
+    authLog.info({ event: 'email_changed', userId: user.id, ip: req.ip }, 'Email changed');
+    // Not awaited: the change stands even if the mail server is down
+    sendEmailChangedEmail({ to: previousEmail, firstName, newEmail: email }).catch(error =>
+      logger.error({ err: error, userId: user.id }, 'Could not send the email-changed notice')
+    );
+  }
 
   return { user, success: true };
 };
@@ -362,8 +396,13 @@ const markTourSeen = async (_: unknown, _1: unknown, req: Request) => {
   return { user, success: true };
 };
 
-const deleteCurrentUser = async (_: unknown, _1: unknown, req: Request) => {
+const deleteCurrentUser = async (
+  _: unknown,
+  { currentPassword }: { currentPassword?: string | null },
+  req: Request
+) => {
   checkAuth(req);
+  await confirmPassword(await getUser(req.userId as string), currentPassword);
   const result = await deleteUserAndBudget(req.userId as string);
   clearRefreshCookie(req.res as Response);
   authLog.info({ event: 'account_deleted', userId: req.userId, ip: req.ip }, 'User deleted');

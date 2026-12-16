@@ -222,9 +222,13 @@ describe('updateReminders', () => {
   });
 
   it('goes with the budget when the user is deleted', async () => {
-    const { token, budgetId } = await createUserWithBudget();
+    const { token, budgetId, password } = await createUserWithBudget();
     await gql(UPDATE, { input: { budgetId, keys: [KEY], action: 'CLEAR' } }, token);
-    const deleted = await gql(`mutation { deleteCurrentUser { success } }`, {}, token);
+    const deleted = await gql(
+      `mutation ($p: String) { deleteCurrentUser(currentPassword: $p) { success } }`,
+      { p: password },
+      token
+    );
     expect(deleted.errors).toBeUndefined();
     expect(await mongoose.model('ReminderState').countDocuments({})).toBe(0);
   });
