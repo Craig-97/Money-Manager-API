@@ -41,7 +41,6 @@ export const userTypeDefs = `
 
   type UserResponse {
     user: User
-    budget: ID
     success: Boolean!
   }
 

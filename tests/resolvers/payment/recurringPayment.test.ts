@@ -348,6 +348,8 @@ describe('batchDeleteRecurringPayments', () => {
     const { token, ids } = await createThree();
     const body = await gql(BATCH, { ids: [ids[0], UNKNOWN] }, token);
     expect(errorCode(body)).toBe('RECURRING_PAYMENTS_NOT_FOUND');
+    expect(body.errors?.[0]?.message).toContain(UNKNOWN);
+    expect(body.errors?.[0]?.message).not.toMatch(/budget/i);
     expect(await mongoose.model('RecurringPayment').countDocuments()).toBe(3);
   });
 

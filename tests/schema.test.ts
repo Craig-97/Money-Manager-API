@@ -31,6 +31,11 @@ describe('schema', () => {
     expect(problems).toEqual([]);
   });
 
+  it('has no budget on the user response, which nothing fills in', () => {
+    const fields = (schema.getType('UserResponse') as GraphQLObjectType).getFields();
+    expect(Object.keys(fields).sort()).toEqual(['success', 'user']);
+  });
+
   it('keeps the descriptions through the merge', () => {
     const fields = (name: string) => (schema.getType(name) as GraphQLObjectType).getFields();
     const argument = (type: string, field: string, name: string) =>
