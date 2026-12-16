@@ -54,7 +54,10 @@ export const recordOpeningBalance = (account: AccountDocument, session?: ClientS
   });
 
 // Interest the app added, each on its own date, at the balance each one left
-export const recordInterestAdded = (account: AccountDocument, added: InterestAdded[]) =>
+export const recordInterestAdded = (
+  account: AccountDocument,
+  { added, session }: { added: InterestAdded[]; session: ClientSession }
+) =>
   AccountRecord.insertMany(
     added.map(({ date, amount, balanceAfter }) => ({
       budget: account.budget,
@@ -63,7 +66,8 @@ export const recordInterestAdded = (account: AccountDocument, added: InterestAdd
       date,
       change: amount,
       balanceAfter
-    }))
+    })),
+    { session }
   );
 
 // Its own records keep the balance they left exactly; the rest is worked out from them
