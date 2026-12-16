@@ -30,7 +30,14 @@ import type {
   LogDebtOverpaymentInput,
   UndoDebtOverpaymentInput
 } from '../../types/budget/budgetTypes';
-import { budgetMoves, datesOutBefore, goesOutOn, moveOf } from '../../utils/payday';
+import {
+  bankHolidaysFor,
+  budgetMoves,
+  datesOutBefore,
+  goesOutOn,
+  moveOf,
+  movesWith
+} from '../../utils/payday';
 import {
   USER_NOT_FOUND,
   BUDGET_NOT_LINKED,
@@ -264,6 +271,11 @@ const startPaydayCycle = async (
   );
   await checkBudgetAccess(budgetId, req);
 
+  // Fetched before the transaction opens, so a slow gov.uk can't hold it open
+  const holidays = await bankHolidaysFor(
+    (await Payday.findOne({ budget: budgetId }))?.bankHolidayRegion
+  );
+
   return withTransaction(async session => {
     const budget = await budgetOrThrow(budgetId, session);
 
@@ -277,10 +289,7 @@ const startPaydayCycle = async (
     }
     const payments = await RecurringPayment.find({ budget: budgetId }).session(session);
     // Whether a date fell before payday, or has gone out by today, is decided by when it goes out
-    const moves = await budgetMoves(
-      budget,
-      await Payday.findOne({ budget: budgetId }).session(session)
-    );
+    const moves = movesWith(budget, holidays);
     const outcomes = new Map(
       leftOver.map(({ recurringPaymentId, outcome }) => [recurringPaymentId, outcome])
     );
