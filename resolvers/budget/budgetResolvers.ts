@@ -409,7 +409,7 @@ const changeRecurringPayments = (
 
     // In order, so a payment that's wrong stops the rest as it did when each was done in turn
     for (const id of recurringPaymentIds) {
-      const payment = payments.get(id);
+      const payment = payments.get(id.toLowerCase());
       if (!payment) {
         throw RECURRING_PAYMENT_NOT_FOUND(id);
       }
@@ -511,7 +511,7 @@ const oneOffsInBudget = async (
   );
   const byId = new Map(found.map(payment => [payment.id, payment]));
   return (id: string) => {
-    const payment = byId.get(id);
+    const payment = byId.get(id.toLowerCase());
     if (!payment) {
       throw PAYMENT_NOT_FOUND(id);
     }
