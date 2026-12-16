@@ -49,6 +49,7 @@ import {
   withTransaction,
   validateUniqueName,
   parseInput,
+  paymentIds,
   newBudget,
   budgetInput,
   paydayCycle,
@@ -531,7 +532,7 @@ const markPaymentsPaid = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = input;
+  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = parseInput(paymentIds, input);
   await checkBudgetAccess(budgetId, req);
 
   return changeRecurringPayments(
@@ -577,7 +578,7 @@ const markPaymentsUnpaid = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = input;
+  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = parseInput(paymentIds, input);
   await checkBudgetAccess(budgetId, req);
 
   return changeRecurringPayments(

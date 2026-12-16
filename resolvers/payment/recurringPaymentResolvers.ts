@@ -20,6 +20,7 @@ import {
   withTransaction,
   validateUniqueName,
   parseInput,
+  batchIds,
   newRecurring,
   recurringInput,
   updatedRecurring,
@@ -165,12 +166,9 @@ const updateRecurringPayment = async (
   });
 };
 
-const batchDeleteRecurringPayments = async (
-  _: unknown,
-  { ids }: { ids: string[] },
-  req: Request
-) => {
+const batchDeleteRecurringPayments = async (_: unknown, args: { ids: string[] }, req: Request) => {
   checkAuth(req);
+  const { ids } = parseInput(batchIds, args);
 
   return withTransaction(async session => {
     // Verify all payments exist and belong to the user's budgets
