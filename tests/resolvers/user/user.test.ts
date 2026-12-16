@@ -129,7 +129,7 @@ describe('deleteCurrentUser', () => {
     const body = await gql(DELETE_ME, undefined, token);
 
     expect(body.data.deleteCurrentUser.success).toBe(true);
-    expect(errorCode(await gql(LOGIN, { email, password }))).toBe('USER_EMAIL_NOT_FOUND');
+    expect(errorCode(await gql(LOGIN, { email, password }))).toBe('INVALID_CREDENTIALS');
     expect(
       (await gql(LOGIN, { email: other.email, password: other.password })).errors
     ).toBeUndefined();

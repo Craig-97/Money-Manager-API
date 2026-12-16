@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { setupTestApp, teardownTestApp, clearDatabase, gql, errorCode } from '../helpers';
+import { setupTestApp, teardownTestApp, clearDatabase, gql, errorCode, waitFor } from '../helpers';
 import * as mailer from '../../utils/email/mailer';
 import { findEmailClashes, normalizeEmail } from '../../utils/helpers/emailHelpers';
 
@@ -54,7 +54,7 @@ describe('email case', () => {
     expect(signedIn.errors).toBeUndefined();
 
     await gql(RESET, { email: 'OLD.ANN@example.com' });
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => sendEmail.mock.calls.length === 1);
 
     const duplicate = await gql(REGISTER, { input: { ...person, email: 'old.ann@example.com' } });
     expect(errorCode(duplicate)).toBe('USER_EXISTS');
@@ -63,7 +63,7 @@ describe('email case', () => {
   it('sends a reset email when the request has stray spaces', async () => {
     await gql(REGISTER, { input: { ...person, email: 'ann@example.com' } });
     await gql(RESET, { email: '  ann@example.com  ' });
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => sendEmail.mock.calls.length === 1);
   });
 
   it('treats an email change that differs only by capitals as taken, and saves it lowercase', async () => {

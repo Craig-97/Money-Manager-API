@@ -7,6 +7,13 @@ export const INVALID_CREDENTIALS = () =>
     extensions: { code: 'INVALID_CREDENTIALS' }
   });
 
+// Sign in refuses an unknown email and a wrong password the same way. The code stays
+// INVALID_CREDENTIALS, which sign in already handles.
+export const INVALID_LOGIN = () =>
+  new GraphQLError('Email or password is incorrect', {
+    extensions: { code: 'INVALID_CREDENTIALS' }
+  });
+
 export const REFRESH_TOKEN_INVALID = () =>
   new GraphQLError('Your session has ended. Sign in again', {
     extensions: { code: 'UNAUTHENTICATED', invalid: true }

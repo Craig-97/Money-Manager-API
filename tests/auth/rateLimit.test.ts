@@ -7,7 +7,8 @@ import {
   gqlRaw,
   agent,
   errorCode,
-  createUserWithBudget
+  createUserWithBudget,
+  waitFor
 } from '../helpers';
 
 beforeAll(setupTestApp);
@@ -115,12 +116,12 @@ describe('password reset requests', () => {
     for (let i = 0; i < 3; i++) {
       expect((await gql(REQUEST, { email })).data.requestPasswordReset.success).toBe(true);
     }
-    expect(sendEmail).toHaveBeenCalledTimes(3);
+    await waitFor(() => sendEmail.mock.calls.length === 3);
 
     const blocked = await attempt(REQUEST, { email });
     expect(blocked.status).toBe(429);
     expect(errorCode(blocked.body)).toBe('TOO_MANY_REQUESTS');
-    expect(sendEmail).toHaveBeenCalledTimes(3);
+    await waitFor(() => sendEmail.mock.calls.length === 3);
   });
 
   it('blocks an address that has no account in the same way', async () => {
