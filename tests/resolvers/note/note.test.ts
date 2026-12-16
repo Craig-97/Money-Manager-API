@@ -141,7 +141,7 @@ describe('updateNote', () => {
     expect(errorCode(body)).toBe('NOTE_NOT_FOUND');
   });
 
-  it('returns FORBIDDEN for another users note', async () => {
+  it('returns NOTE_NOT_FOUND for another users note', async () => {
     const owner = await createUserWithBudget();
     const other = await createUserWithBudget();
     const created = await makeNote(owner.token, owner.budgetId, 'private');
@@ -150,7 +150,7 @@ describe('updateNote', () => {
       { id: created.data.createNote.note.id, input: { body: 'x' } },
       other.token
     );
-    expect(errorCode(body)).toBe('FORBIDDEN');
+    expect(errorCode(body)).toBe('NOTE_NOT_FOUND');
   });
 });
 
@@ -175,12 +175,12 @@ describe('deleteNote', () => {
     expect(errorCode(body)).toBe('NOTE_NOT_FOUND');
   });
 
-  it('returns FORBIDDEN for another users note', async () => {
+  it('returns NOTE_NOT_FOUND for another users note', async () => {
     const owner = await createUserWithBudget();
     const other = await createUserWithBudget();
     const created = await makeNote(owner.token, owner.budgetId, 'private');
     const body = await gql(DELETE, { id: created.data.createNote.note.id }, other.token);
-    expect(errorCode(body)).toBe('FORBIDDEN');
+    expect(errorCode(body)).toBe('NOTE_NOT_FOUND');
     expect(await mongoose.model('Note').countDocuments()).toBe(1);
   });
 });

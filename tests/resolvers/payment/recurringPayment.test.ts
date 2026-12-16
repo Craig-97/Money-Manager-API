@@ -309,12 +309,12 @@ describe('updateRecurringPayment', () => {
     expect(errorCode(body)).toBe('RECURRING_PAYMENT_NOT_FOUND');
   });
 
-  it('returns FORBIDDEN for another users payment', async () => {
+  it('returns RECURRING_PAYMENT_NOT_FOUND for another users payment', async () => {
     const owner = await createUserWithBudget();
     const other = await createUserWithBudget();
     const created = await makePayment(owner.token, owner.budgetId, 'Private');
     const body = await gql(UPDATE, { id: idOf(created), input: { amount: 1 } }, other.token);
-    expect(errorCode(body)).toBe('FORBIDDEN');
+    expect(errorCode(body)).toBe('RECURRING_PAYMENT_NOT_FOUND');
   });
 });
 
@@ -348,6 +348,8 @@ describe('batchDeleteRecurringPayments', () => {
     const { token, ids } = await createThree();
     const body = await gql(BATCH, { ids: [ids[0], UNKNOWN] }, token);
     expect(errorCode(body)).toBe('RECURRING_PAYMENTS_NOT_FOUND');
+    expect(body.errors?.[0]?.message).toContain(UNKNOWN);
+    expect(body.errors?.[0]?.message).not.toMatch(/budget/i);
     expect(await mongoose.model('RecurringPayment').countDocuments()).toBe(3);
   });
 

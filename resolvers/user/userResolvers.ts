@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
+import { hash as hashPassword, verify as verifyPassword } from '@node-rs/bcrypt';
 import jwt from 'jsonwebtoken';
 import { ThemePreference } from '../../constants/user/themePreference';
 import { checkAuth } from '../../middleware/isAuth';
@@ -47,11 +47,18 @@ import {
 
 const PASSWORD_RESET_EXPIRY_MINUTES = 60;
 
+// Short, because a token can't be taken back once issued: after signing out one still works until it
+// expires. The app swaps an expired one for a new one with the refresh cookie, unseen.
+export const ACCESS_TOKEN_MINUTES = 15;
+
+// In hours, as the app has always read it
+const ACCESS_TOKEN_HOURS = ACCESS_TOKEN_MINUTES / 60;
+
 const createAccessToken = (user: UserDocument) =>
   jwt.sign(
     { userId: user.id, email: user.email, tv: user.tokenVersion ?? 0 },
     process.env.JWT_KEY as string,
-    { expiresIn: '1h' }
+    { expiresIn: `${ACCESS_TOKEN_MINUTES}m` }
   );
 
 // Written on its own rather than through user.save(), which would clash with the session pushed
@@ -103,7 +110,7 @@ const startSession = async (
   }
   setRefreshCookie(req.res as Response, refresh.token);
 
-  return { user, token: createAccessToken(user), tokenExpiration: 1 };
+  return { user, token: createAccessToken(user), tokenExpiration: ACCESS_TOKEN_HOURS };
 };
 
 // Ends one device's session: its live token and every used one, so none can be presented again
@@ -139,7 +146,7 @@ export const PASSWORD_HASH_COST = 12;
 // rejection at startup; a failed attempt is dropped so the next sign in tries again.
 let dummyHash: Promise<string> | undefined;
 export const dummyPasswordHash = () => {
-  dummyHash ??= bcrypt.hash('not-a-real-password', PASSWORD_HASH_COST).catch(error => {
+  dummyHash ??= hashPassword('not-a-real-password', { cost: PASSWORD_HASH_COST }).catch(error => {
     dummyHash = undefined;
     throw error;
   });
@@ -153,12 +160,12 @@ const login = async (
 ) => {
   const user = await findUserByEmail(email);
   if (!user) {
-    await bcrypt.compare(password, await dummyPasswordHash());
+    await verifyPassword(password, await dummyPasswordHash());
     authLog.warn({ event: 'login_failed', reason: 'unknown_email', ip: req.ip }, 'Sign in failed');
     // The same error as a wrong password, so sign in can't be used to find out who has an account
     throw INVALID_LOGIN();
   }
-  const isEqual = await bcrypt.compare(password, user.password);
+  const isEqual = await verifyPassword(password, user.password);
   if (!isEqual) {
     authLog.warn(
       { event: 'login_failed', reason: 'wrong_password', userId: user.id, ip: req.ip },
@@ -202,7 +209,7 @@ const createUser = async (user: RegisterInput) => {
   if (existingUser) {
     throw USER_EXISTS();
   }
-  const hashedPassword = await bcrypt.hash(user.password, PASSWORD_HASH_COST);
+  const hashedPassword = await hashPassword(user.password, { cost: PASSWORD_HASH_COST });
 
   const createdUser = new User({
     firstName: user.firstName,
@@ -263,7 +270,7 @@ const resetPassword = async (
   req: Request
 ) => {
   validatePassword(password);
-  const hashedPassword = await bcrypt.hash(password, PASSWORD_HASH_COST);
+  const hashedPassword = await hashPassword(password, { cost: PASSWORD_HASH_COST });
 
   // Clearing the token is what claims it: the match and the write are one step, so of two requests
   // with the same link only one finds a user
@@ -293,7 +300,7 @@ const confirmPassword = async (user: UserDocument, currentPassword?: string | nu
   if (!currentPassword) {
     throw CURRENT_PASSWORD_REQUIRED();
   }
-  if (!(await bcrypt.compare(currentPassword, user.password))) {
+  if (!(await verifyPassword(currentPassword, user.password))) {
     throw INVALID_CREDENTIALS();
   }
 };
@@ -354,13 +361,13 @@ const changePassword = async (
   checkAuth(req);
   const user = await getUser(req.userId as string);
 
-  const isEqual = await bcrypt.compare(currentPassword, user.password);
+  const isEqual = await verifyPassword(currentPassword, user.password);
   if (!isEqual) {
     throw INVALID_CREDENTIALS();
   }
   validatePassword(newPassword);
 
-  user.password = await bcrypt.hash(newPassword, PASSWORD_HASH_COST);
+  user.password = await hashPassword(newPassword, { cost: PASSWORD_HASH_COST });
   user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   user.increment();
   await user.save();
@@ -466,11 +473,11 @@ const answerRepeat = async (first: UserDocument, hash: string, req: Request) => 
   for (let attempt = 0; user; attempt++) {
     if (user.refreshTokens?.some(t => t.hash === next.hash)) {
       setRefreshCookie(req.res as Response, next.token);
-      return { user, token: createAccessToken(user), tokenExpiration: 1 };
+      return { user, token: createAccessToken(user), tokenExpiration: ACCESS_TOKEN_HOURS };
     }
     if (user.spentRefreshTokens?.some(t => t.hash === next.hash)) {
       // Already used since, so the browser has a newer cookie than this one
-      return { user, token: createAccessToken(user), tokenExpiration: 1 };
+      return { user, token: createAccessToken(user), tokenExpiration: ACCESS_TOKEN_HOURS };
     }
     if (attempt >= REPEAT_RETRIES) break;
     await wait(REPEAT_RETRY_MS);
@@ -559,8 +566,6 @@ const deleteUserAndBudget = (id: string) =>
     return { success: true };
   });
 
-// Deletes the signed-in user and everything on their budget. It takes no id, so it can only ever
-// remove the caller.
 const markTourSeen = async (_: unknown, _1: unknown, req: Request) => {
   checkAuth(req);
   const user = await getUser(req.userId as string);
@@ -571,6 +576,8 @@ const markTourSeen = async (_: unknown, _1: unknown, req: Request) => {
   return { user, success: true };
 };
 
+// Deletes the signed-in user and everything on their budget. It takes no id, so it can only ever
+// remove the caller.
 const deleteCurrentUser = async (
   _: unknown,
   { currentPassword }: { currentPassword?: string | null },

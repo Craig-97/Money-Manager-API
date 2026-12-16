@@ -214,9 +214,9 @@ describe('accounts', () => {
     const isa = await addSavings(owner.token, owner.budgetId);
 
     expect(errorCode(await gql(UPDATE, { id: isa.id, input: { balance: 0 } }, other.token))).toBe(
-      'FORBIDDEN'
+      'ACCOUNT_NOT_FOUND'
     );
-    expect(errorCode(await gql(DELETE, { id: isa.id }, other.token))).toBe('FORBIDDEN');
+    expect(errorCode(await gql(DELETE, { id: isa.id }, other.token))).toBe('ACCOUNT_NOT_FOUND');
     expect(
       errorCode(
         await gql(
@@ -852,6 +852,7 @@ describe('savings interest', () => {
   // A monthly payment's share of the AER, spread over the year's days
   const dailyAt = (balance: number, rate: number) =>
     (balance * 12 * ((1 + rate / 100) ** (1 / 12) - 1)) / 365;
+  const roundTo = (value: number) => Math.round(value * 100) / 100;
   const iso = (ms: string) => new Date(Number(ms)).toISOString().slice(0, 10);
   // A date some days from today, as the API takes it
   const fromToday = (days: number) =>
@@ -1065,6 +1066,63 @@ describe('savings interest', () => {
     expect(Number(after.interest.nextDate)).toBe(nextDate.getTime());
   });
 
+  it('adds a payment that’s come before a typed balance, so later days earn on the new one', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const isa = await addSavings(token, budgetId, {
+      interest: { rate: 4.5, frequency: 'MONTHLY', day: 3 }
+    });
+    await dueSince(isa.id, { due: 10, countedFrom: 40 });
+
+    await gql(UPDATE, { id: isa.id, input: { balance: 20000 } }, token);
+
+    const stored = await mongoose.model('Account').findById(isa.id);
+    // The payment that came is on its own date, at the balance it was earned on
+    const amount = Math.round(dailyAt(8650, 4.5) * 30 * 100) / 100;
+    expect(stored.interest.nextDate.getTime()).toBeGreaterThan(Date.now() - 86_400_000);
+    expect(stored.balance).toBe(20000);
+    const history = await mongoose
+      .model('AccountRecord')
+      .find({ account: isa.id })
+      .sort({ _id: 1 });
+    expect(history.map(record => [record.kind, record.change])).toEqual([
+      ['OPENING', 8650],
+      ['INTEREST', amount],
+      ['BALANCE_SET', roundTo(20000 - 8650 - amount)]
+    ]);
+    // The days since it came were earned at the balance before the new one
+    expect(stored.interest.accrued).toBeCloseTo(dailyAt(8650 + amount, 4.5) * 10, 6);
+  });
+
+  it('adds a payment that’s come before money moves in, rather than counting it into the next', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const isa = await addSavings(token, budgetId, {
+      balance: 10000,
+      interest: { rate: 4.5, frequency: 'MONTHLY', day: 3 }
+    });
+    await dueSince(isa.id, { due: 10, countedFrom: 40 });
+    const topUp = (
+      await gql(
+        CREATE_PAYMENT,
+        { input: payment(budgetId, { amount: 500, paysInto: isa.id }) },
+        token
+      )
+    ).data.createRecurringPayment.recurringPayment;
+
+    await gql(
+      PAID,
+      { input: { budgetId, recurringPaymentIds: [topUp.id], oneOffPaymentIds: [] } },
+      token
+    );
+
+    const stored = await mongoose.model('Account').findById(isa.id);
+    const amount = Math.round(dailyAt(10000, 4.5) * 30 * 100) / 100;
+    expect(stored.interest.added).toHaveLength(1);
+    expect(stored.interest.added[0].amount).toBe(amount);
+    expect(stored.balance).toBe(10000 + amount + 500);
+    const kinds = await mongoose.model('AccountRecord').find({ account: isa.id, kind: 'INTEREST' });
+    expect(kinds).toHaveLength(1);
+  });
+
   it('adds it once when two tabs open at the same time', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const isa = await addSavings(token, budgetId, {
@@ -1130,7 +1188,8 @@ describe('savings interest', () => {
     const [{ amount, balanceAfter }] = stored.interest.added;
     expect(amount).toBeGreaterThan(30);
     expect(stored.balance).toBe(Math.round((10500 + amount) * 100) / 100);
-    expect(balanceAfter).toBe(stored.balance);
+    // The interest came before the £500 landed, so it left the balance without it
+    expect(balanceAfter).toBe(Math.round((10000 + amount) * 100) / 100);
   });
 
   it('adds a fixed term’s interest when it matures, then stops', async () => {

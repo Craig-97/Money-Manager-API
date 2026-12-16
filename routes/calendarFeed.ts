@@ -37,13 +37,14 @@ export const budgetForToken = (token: string) =>
  */
 export const calendarFeed = async (req: Request, res: Response) => {
   const token = FEED_FILE.exec(String(req.params.file ?? ''))?.[1];
-  const budget = token ? await budgetForToken(token) : null;
-  if (!budget) {
-    res.status(404).type('text/plain').send('Not found');
-    return;
-  }
 
   try {
+    const budget = token ? await budgetForToken(token) : null;
+    if (!budget) {
+      res.status(404).type('text/plain').send('Not found');
+      return;
+    }
+
     const [payments, oneOffPayments, notes, payday] = await Promise.all([
       RecurringPayment.find({ budget: budget._id, ...IN_USE }),
       OneOffPayment.find({ budget: budget._id, paidAt: null }),

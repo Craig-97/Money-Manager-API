@@ -387,6 +387,18 @@ describe('GET /cal/:token.ics', () => {
       `DTSTART;VALUE=DATE:${third.toISOString().slice(0, 10).replace(/-/g, '')}`
     );
   });
+  it('answers a database error while finding the feed with a plain server error', async () => {
+    const spy = jest.spyOn(Budget, 'findOne').mockImplementationOnce(() => {
+      throw new Error('database down');
+    });
+    try {
+      const response = await fetchFeed('a'.repeat(30));
+      expect(response.status).toBe(500);
+      expect(response.text).toBe('Something went wrong');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe('finding a feed by its token', () => {

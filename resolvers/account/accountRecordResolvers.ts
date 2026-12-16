@@ -105,7 +105,7 @@ const loadChanges = async (account: AccountDocument, limit?: number): Promise<Ac
   const paymentQuery = paymentRecordsFor(account, since);
   const [payments, accounts] = await Promise.all([
     (limit ? paymentQuery.sort(NEWEST_FIRST).limit(limit) : paymentQuery).exec(),
-    Account.find({ budget: account.budget }).select({ name: 1, paidInto: 1 }).exec()
+    Account.find({ budget: account.budget }).select({ name: 1, paidInto: 1 }).lean().exec()
   ]);
   const nameOf = (id: unknown) => accounts.find(other => String(other._id) === String(id))?.name;
   const paidIntoName = accounts.find(other => other.paidInto)?.name ?? null;

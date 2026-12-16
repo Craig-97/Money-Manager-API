@@ -574,6 +574,31 @@ describe('undoing a payment', () => {
 });
 
 describe('logDebtOverpayment', () => {
+  it('returns the id of the record it made, which takes it back', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+
+    const body = await gql(
+      `mutation ($input: LogDebtOverpaymentInput!) {
+        logDebtOverpayment(input: $input) { recordId }
+      }`,
+      { input: { budgetId, recurringPaymentId: payment.id, amount: 200 } },
+      token
+    );
+    const { recordId } = body.data.logDebtOverpayment;
+    expect(recordId).toEqual(expect.any(String));
+
+    const undone = await gql(
+      `mutation ($input: UndoDebtOverpaymentInput!) {
+        undoDebtOverpayment(input: $input) { budget { bankBalance } }
+      }`,
+      { input: { budgetId, recordId } },
+      token
+    );
+    expect(undone.errors).toBeUndefined();
+    expect(undone.data.undoDebtOverpayment.budget.bankBalance).toBe(1000);
+  });
+
   it('takes it off the debt and off the bank balance', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const payment = created(await makePayment(token, budgetId, { debt: card }));
@@ -634,5 +659,79 @@ describe('logDebtOverpayment', () => {
 
     expect(errorCode(sameBudget)).toBe('FORBIDDEN');
     expect(errorCode(ownBudget)).toBe('RECURRING_PAYMENT_NOT_FOUND');
+  });
+});
+
+describe('undoing a debt change that is not the latest', () => {
+  const UNDO_OVERPAYMENT = `mutation ($input: UndoDebtOverpaymentInput!) {
+    undoDebtOverpayment(input: $input) { ${BUDGET} }
+  }`;
+  const overpaymentId = async () =>
+    String((await mongoose.model('PaymentRecord').findOne({ kind: 'OVERPAYMENT' }))!._id);
+  const undoOverpayment = async (token: string, budgetId: string) =>
+    gql(UNDO_OVERPAYMENT, { input: { budgetId, recordId: await overpaymentId() } }, token);
+
+  it('keeps a payment as it is while an overpayment came after it', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    await markPaid(token, budgetId, payment.id);
+    await overpay(token, budgetId, payment.id, 200);
+
+    const body = await markUnpaid(token, budgetId, payment.id);
+
+    expect(errorCode(body)).toBe('PAYMENT_RECORD_NOT_LATEST');
+    const records = await mongoose.model('PaymentRecord').countDocuments({});
+    expect(records).toBe(3);
+  });
+
+  it('undoes the payment once the overpayment is taken back first', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    await markPaid(token, budgetId, payment.id);
+    await overpay(token, budgetId, payment.id, 200);
+
+    const first = await undoOverpayment(token, budgetId);
+    const second = await markUnpaid(token, budgetId, payment.id);
+
+    expect(first.errors).toBeUndefined();
+    expect(second.errors).toBeUndefined();
+    expect(budgetOf(second, 'markPaymentsUnpaid').recurringPayments[0].debt.balance).toBe(1200);
+  });
+
+  it('keeps an overpayment as it is while a payment came after it', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    await overpay(token, budgetId, payment.id, 200);
+    const paid = await markPaid(token, budgetId, payment.id);
+
+    const body = await undoOverpayment(token, budgetId);
+
+    expect(errorCode(body)).toBe('PAYMENT_RECORD_NOT_LATEST');
+    const budget = (await gql(`query { ${BUDGET} }`, undefined, token)).data.budget;
+    expect(budget.recurringPayments[0].debt.balance).toBe(
+      budgetOf(paid, 'markPaymentsPaid').recurringPayments[0].debt.balance
+    );
+  });
+
+  it('keeps a payment as it is while a typed balance came after it', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    await markPaid(token, budgetId, payment.id);
+    await gql(UPDATE, { id: payment.id, input: { debt: { balance: 900, apr: 12 } } }, token);
+
+    const body = await markUnpaid(token, budgetId, payment.id);
+
+    expect(errorCode(body)).toBe('PAYMENT_RECORD_NOT_LATEST');
+  });
+
+  it('still undoes the latest of two payments', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    await markPaid(token, budgetId, payment.id);
+    await markPaid(token, budgetId, payment.id);
+
+    const body = await markUnpaid(token, budgetId, payment.id);
+
+    expect(body.errors).toBeUndefined();
   });
 });

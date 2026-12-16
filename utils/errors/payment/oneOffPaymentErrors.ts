@@ -4,8 +4,8 @@ export const PAYMENT_NOT_FOUND = (id: unknown) =>
     extensions: { code: 'PAYMENT_NOT_FOUND' }
   });
 
-export const PAYMENTS_NOT_FOUND = (budgetId: unknown) =>
-  new GraphQLError(`No one-off payments exist for budget with ID '${budgetId}'`, {
+export const PAYMENTS_NOT_FOUND = (ids: unknown) =>
+  new GraphQLError(`One or more of the one-off payments with IDs '${ids}' do not exist`, {
     extensions: { code: 'PAYMENTS_NOT_FOUND' }
   });
 

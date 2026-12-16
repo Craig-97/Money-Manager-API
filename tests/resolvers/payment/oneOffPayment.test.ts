@@ -154,12 +154,12 @@ describe('updateOneOffPayment', () => {
     expect(errorCode(body)).toBe('PAYMENT_NOT_FOUND');
   });
 
-  it('returns FORBIDDEN for another users payment', async () => {
+  it('returns PAYMENT_NOT_FOUND for another users payment', async () => {
     const owner = await createUserWithBudget();
     const other = await createUserWithBudget();
     const created = await makePayment(owner.token, owner.budgetId, 'Private');
     const body = await gql(UPDATE, { id: idOf(created), input: { amount: 1 } }, other.token);
-    expect(errorCode(body)).toBe('FORBIDDEN');
+    expect(errorCode(body)).toBe('PAYMENT_NOT_FOUND');
   });
 });
 
@@ -191,6 +191,8 @@ describe('batchDeleteOneOffPayments', () => {
     const id = idOf(await makePayment(token, budgetId, 'A'));
     const body = await gql(BATCH, { ids: [id, UNKNOWN] }, token);
     expect(errorCode(body)).toBe('PAYMENTS_NOT_FOUND');
+    expect(body.errors?.[0]?.message).toContain(UNKNOWN);
+    expect(body.errors?.[0]?.message).not.toMatch(/budget/i);
     expect(await mongoose.model('OneOffPayment').countDocuments()).toBe(1);
   });
 

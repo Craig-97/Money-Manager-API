@@ -111,7 +111,7 @@ describe('updatePayday', () => {
     expect(errorCode(body)).toBe('PAYDAY_NOT_FOUND');
   });
 
-  it('returns FORBIDDEN for another users payday', async () => {
+  it('returns PAYDAY_NOT_FOUND for another users payday', async () => {
     const owner = await withPayday();
     const other = await createUserWithBudget();
     const body = await gql(
@@ -119,7 +119,7 @@ describe('updatePayday', () => {
       { id: owner.id, input: { frequency: 'WEEKLY', type: 'LAST_DAY' } },
       other.token
     );
-    expect(errorCode(body)).toBe('FORBIDDEN');
+    expect(errorCode(body)).toBe('PAYDAY_NOT_FOUND');
   });
 });
 
@@ -201,11 +201,11 @@ describe('setPaydayOverride', () => {
     expect(errorCode(body)).toBe('PAYDAY_NOT_FOUND');
   });
 
-  it('returns FORBIDDEN for another users payday', async () => {
+  it('returns PAYDAY_NOT_FOUND for another users payday', async () => {
     const { id } = await withPayday();
     const other = await createUserWithBudget();
     const body = await gql(SET, { id, for: inDays(20), date: inDays(13) }, other.token);
-    expect(errorCode(body)).toBe('FORBIDDEN');
+    expect(errorCode(body)).toBe('PAYDAY_NOT_FOUND');
   });
 
   it('survives updating the payday rule', async () => {
