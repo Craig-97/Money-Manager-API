@@ -43,6 +43,7 @@ import {
   PAYMENT_RECORD_NOT_FOUND,
   PAYMENT_RECORD_CLOSED,
   ACCOUNT_NOT_ALLOWED,
+  PAYMENT_DATE_CHANGED,
   budgetOrThrow,
   roundPence,
   withBalanceDate,
@@ -54,6 +55,9 @@ import {
   paydayCycle,
   skipRecurring,
   debtOverpayment,
+  markPaid,
+  markUnpaid,
+  fromIsoDay,
   accrueDebt,
   payDebtOn,
   addDays,
@@ -522,31 +526,57 @@ const payOneOff = async (
   await payment.save({ session });
 };
 
-// Paying payments from the dashboard, as the bank balance sees it. A recurring payment has its
-// next date paid and moves on to the one after. A one-off is marked paid and stays until payday,
-// so paying it can be undone.
+/*
+ * The recurring payments to pay, each once, with the date being paid: the one the app sent, or
+ * none from an app opened before it sent one, which pays whichever date is next
+ */
+const datesToPay = ({
+  recurringPaymentIds,
+  recurringPayments
+}: Pick<MarkPaymentsPaidInput, 'recurringPaymentIds' | 'recurringPayments'>) => {
+  const dates = new Map<string, Date | null>();
+  for (const { recurringPaymentId, nextDueDate } of recurringPayments ?? []) {
+    if (!dates.has(recurringPaymentId)) dates.set(recurringPaymentId, fromIsoDay(nextDueDate));
+  }
+  for (const id of recurringPaymentIds ?? []) {
+    if (!dates.has(id)) dates.set(id, null);
+  }
+  return dates;
+};
+
+// Paying payments from the dashboard, as the bank balance sees it. A recurring payment has the
+// date the app showed paid and moves on to the one after; sending it again changes nothing, as
+// that date's no longer next. A one-off is marked paid and stays until payday, so paying it can be
+// undone.
 const markPaymentsPaid = async (
   _: unknown,
   { input }: { input: MarkPaymentsPaidInput },
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = input;
+  const { budgetId, oneOffPaymentIds, ...recurring } = parseInput(markPaid, input);
   await checkBudgetAccess(budgetId, req);
+  const dates = datesToPay(recurring);
 
   return changeRecurringPayments(
     budgetId,
-    recurringPaymentIds,
+    [...dates.keys()],
     async (payment, session) => {
+      const next = payment.nextDueDate;
       // Nothing to pay once it has ended
-      if (!payment.nextDueDate) return null;
+      if (!next) return null;
+      const date = dates.get(payment.id) ?? next;
+      // Already paid or skipped, perhaps by this same request sent before
+      if (next > date) return null;
+      // A later date than the next one: the app's out of date, and the earlier one isn't paid
+      if (next < date) throw PAYMENT_DATE_CHANGED();
       // A debt has the interest up to its date added, even when it's marked paid late, then the
       // payment taken off
-      const debt = payment.debt ? payDebtOn(payment, [payment.nextDueDate]) : undefined;
+      const debt = payment.debt ? payDebtOn(payment, [next]) : undefined;
       const change = balanceChange(payment);
       const account = await accountFor(budgetId, { account: payment.account, session });
       const transfer = await payInto(payment, { times: 1, session });
-      await handle(payment, PaymentRecordKind.PAID, [payment.nextDueDate], session, {
+      await handle(payment, PaymentRecordKind.PAID, [next], session, {
         balanceChange: change,
         account,
         debt,
@@ -555,7 +585,7 @@ const markPaymentsPaid = async (
       return { amount: change, account };
     },
     async session => {
-      for (const id of oneOffPaymentIds) {
+      for (const id of new Set(oneOffPaymentIds)) {
         const payment = await oneOffInBudget(id, { budgetId, session });
         // Already paid: nothing more comes off
         if (payment.paidAt) continue;
@@ -577,12 +607,13 @@ const markPaymentsUnpaid = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = input;
+  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = parseInput(markUnpaid, input);
   await checkBudgetAccess(budgetId, req);
 
   return changeRecurringPayments(
     budgetId,
-    recurringPaymentIds,
+    // Each once: the same id twice would undo two pays
+    [...new Set(recurringPaymentIds)],
     async (payment, session) => {
       const latest = await latestOpenRecord(payment._id, session);
       if (!latest) return null;
@@ -603,7 +634,7 @@ const markPaymentsUnpaid = async (
       return { amount: -latest.balanceChange, account: latest.account };
     },
     async session => {
-      for (const id of oneOffPaymentIds ?? []) {
+      for (const id of new Set(oneOffPaymentIds ?? [])) {
         const payment = await oneOffInBudget(id, { budgetId, session });
         const record = await PaymentRecord.findOne({
           oneOffPayment: payment._id,

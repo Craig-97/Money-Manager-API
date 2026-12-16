@@ -25,9 +25,17 @@ export interface UpdateBudgetInput {
   nonWorkingDay?: NonWorkingDay;
 }
 
+// A recurring payment and the scheduled date being paid, as YYYY-MM-DD
+export interface PayRecurringPaymentInput {
+  recurringPaymentId: string;
+  nextDueDate: string;
+}
+
 export interface MarkPaymentsPaidInput {
   budgetId: string;
-  recurringPaymentIds: string[];
+  // From apps opened before they sent the date being paid
+  recurringPaymentIds?: string[] | null;
+  recurringPayments?: PayRecurringPaymentInput[] | null;
   oneOffPaymentIds: string[];
 }
 
