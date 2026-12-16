@@ -6,8 +6,7 @@ import { hashToken } from './hashToken';
 const REFRESH_COOKIE = 'mm_refresh';
 const REFRESH_TOKEN_DAYS = 30;
 // A person signed in on more devices than this loses the one that was signed in longest ago
-// (each device can also hold one used token for a moment, so this is twice the device count)
-export const MAX_REFRESH_TOKENS = 20;
+export const MAX_REFRESH_TOKENS = 10;
 // How long a used refresh token can be presented again without it counting as theft: long enough for
 // two tabs refreshing together or a reply that was lost and retried
 export const REFRESH_GRACE_MS = 10 * 1000;
