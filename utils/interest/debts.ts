@@ -46,6 +46,8 @@ export const payDebtOn = (payment: DebtPayment, dates: Date[]): RecordDebt & { p
   const debt = payment.debt!;
   const before = { accruedBefore: debt.accrued ?? 0, accruedToBefore: debt.accruedTo ?? null };
   const start = debt.balance;
+  // An older debt with no starting balance keeps what it owed before this
+  debt.startingBalance ??= start;
   let interest = 0;
   for (const date of dates) {
     accrueDebt(payment, date);

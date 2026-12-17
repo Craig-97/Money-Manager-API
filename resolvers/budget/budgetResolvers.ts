@@ -771,6 +771,8 @@ const logDebtOverpayment = async (
       }
       // Interest so far was on the balance before
       accrueDebt(payment);
+      // An older debt with no starting balance keeps what it owed before this
+      payment.debt.startingBalance ??= payment.debt.balance;
       payment.debt.balance = roundPence(payment.debt.balance - amount);
       const account = writes.accountFor(payment.account);
       const record = new PaymentRecord({

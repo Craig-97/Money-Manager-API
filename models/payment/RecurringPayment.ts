@@ -157,6 +157,11 @@ const recurringPaymentSchema = new Schema<RecurringPayment>({
  * caller puts its latest dealt-with date in $locals.latestHandled to carry on after it.
  */
 recurringPaymentSchema.pre('validate', function () {
+  // A new debt without a starting balance starts from the balance it's given, so what's paid off
+  // later can be told from it
+  if (this.isNew && this.debt && this.debt.startingBalance == null) {
+    this.debt.startingBalance = this.debt.balance;
+  }
   if (this.isNew || this.isModified('firstPaymentDate') || this.isModified('frequency')) {
     this.nextDueDate = nextOccurrence(this, ukDay());
     if (!this.isNew) this.$locals.closeRecords = true;

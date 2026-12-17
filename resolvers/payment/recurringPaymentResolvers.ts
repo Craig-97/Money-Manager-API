@@ -156,7 +156,11 @@ const updateRecurringPayment = async (
       payment.set(
         'debt',
         balanceSet
-          ? withBalanceDate(debt)
+          ? // A debt that never had a starting balance starts from the one it had before this
+            withBalanceDate({
+              ...debt,
+              startingBalance: debt.startingBalance ?? previous ?? debt.balance
+            })
           : {
               ...debt,
               balanceUpdatedAt: payment.debt?.balanceUpdatedAt,
