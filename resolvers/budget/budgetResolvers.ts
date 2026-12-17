@@ -416,8 +416,8 @@ const changeRecurringPayments = (
     payment: RecurringPaymentDocument,
     writes: BatchedWrites
   ) => Promise<BalanceEffect | null>,
-  // Further work in the same transaction, moving balances itself
-  more?: (writes: BatchedWrites) => Promise<void>
+  // Further work in the same transaction, moving balances itself; returns the one-offs it looked at
+  more?: (writes: BatchedWrites) => Promise<OneOffPaymentDocument[]>
 ) =>
   withTransaction(async session => {
     const budget = await budgetOrThrow(budgetId, session);
@@ -445,13 +445,19 @@ const changeRecurringPayments = (
       writes.save(payment);
     }
 
-    if (more) await more(writes);
+    const changedOneOffPayments = more ? await more(writes) : [];
 
     budget.increment();
     await budget.save({ session });
     await writes.flush();
 
-    return { budget, success: true };
+    // The payments the request named come back too, so the app can update just those
+    return {
+      budget,
+      success: true,
+      changedRecurringPayments: [...payments.values()],
+      changedOneOffPayments
+    };
   });
 
 /*
@@ -653,6 +659,7 @@ const markPaymentsPaid = async (
         await payOneOff(payment, { balanceChange: change, account, writes });
         await moveOn(writes, { account, amount: change });
       }
+      return ids.map(oneOff);
     }
   );
 };
@@ -715,6 +722,7 @@ const markPaymentsUnpaid = async (
         writes.save(payment);
         await moveOn(writes, { account: record.account, amount: -record.balanceChange });
       }
+      return ids.map(oneOff);
     }
   );
 };
@@ -871,6 +879,13 @@ const budgetFields = {
   payday: (budget: BudgetDocument) => Payday.findOne({ budget: budget._id }).exec()
 };
 
+// What the payment mutations say they changed; other mutations changed none by name
+type Changed = { changedRecurringPayments?: unknown[]; changedOneOffPayments?: unknown[] };
+const changedFields = {
+  changedRecurringPayments: (response: Changed) => response.changedRecurringPayments ?? [],
+  changedOneOffPayments: (response: Changed) => response.changedOneOffPayments ?? []
+};
+
 // Export the resolvers
 export const budgetResolvers = {
   Query: {
@@ -886,5 +901,9 @@ export const budgetResolvers = {
     logDebtOverpayment,
     undoDebtOverpayment
   },
-  Budget: budgetFields
+  Budget: budgetFields,
+  BudgetResponse: changedFields,
+  LogDebtOverpaymentResponse: {
+    changedRecurringPayments: changedFields.changedRecurringPayments
+  }
 };
