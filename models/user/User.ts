@@ -1,4 +1,5 @@
 import mongoose, { Schema, Types, type HydratedDocument } from 'mongoose';
+import { CASE_INSENSITIVE_COLLATION } from '../../constants/caseInsensitiveCollation';
 import { ThemePreference } from '../../constants/user/themePreference';
 
 export interface User {
@@ -78,7 +79,7 @@ const UserSchema = new Schema<User>({
 UserSchema.index({ email: 1 }, { unique: true }); // Stops the same exact email being saved twice
 // Lets the case-insensitive email lookups use an index. Not unique: older accounts may differ only
 // by capitals, and a unique one would fail to build until they are sorted out.
-UserSchema.index({ email: 1 }, { name: 'email_ci', collation: { locale: 'en', strength: 2 } });
+UserSchema.index({ email: 1 }, { name: 'email_ci', collation: CASE_INSENSITIVE_COLLATION });
 UserSchema.index({ passwordResetTokenHash: 1 }, { sparse: true }); // For looking up a reset link's user
 UserSchema.index({ 'refreshTokens.hash': 1 }); // For looking up the user a refresh cookie belongs to
 UserSchema.index({ 'spentRefreshTokens.hash': 1 }); // And the user a used one belonged to

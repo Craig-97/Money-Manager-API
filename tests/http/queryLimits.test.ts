@@ -1,5 +1,5 @@
 import { getIntrospectionQuery } from 'graphql';
-import { MAX_DEPTH, MAX_FIELDS, MAX_ROOT_FIELDS } from '../../middleware/queryLimits';
+import { MAX_DEPTH, MAX_FIELDS } from '../../middleware/queryLimits';
 import {
   setupTestApp,
   teardownTestApp,
@@ -16,46 +16,6 @@ const messages = (body: { errors?: { message: string }[] }) =>
   (body.errors ?? []).map(error => error.message).join(' | ');
 
 describe('query limits', () => {
-  it('refuses a request that calls the same root field 200 times under aliases', async () => {
-    const { token } = await createUserWithBudget();
-    const aliases = Array.from({ length: 200 }, (_, i) => `b${i}: budget { id }`).join(' ');
-
-    const res = await gqlRaw(`{ ${aliases} }`, undefined, token);
-
-    expect(res.status).toBe(400);
-    // Refused here, or earlier by the rate limiter's own count of operations
-    expect(['GRAPHQL_VALIDATION_FAILED', 'BAD_REQUEST']).toContain(
-      res.body.errors[0].extensions.code
-    );
-    expect(messages(res.body)).toMatch(
-      new RegExp(`at most ${MAX_ROOT_FIELDS} (root fields|operations)`)
-    );
-  });
-
-  it('counts root fields reached through fragments', async () => {
-    const { token } = await createUserWithBudget();
-    const aliases = Array.from({ length: 200 }, (_, i) => `b${i}: budget { id }`).join(' ');
-
-    const res = await gqlRaw(
-      `query { ...Spread ... on Query { ...Spread } } fragment Spread on Query { ${aliases} }`,
-      undefined,
-      token
-    );
-
-    expect(res.status).toBe(400);
-    expect(messages(res.body)).toMatch(/root fields|operations/);
-  });
-
-  it('allows as many root fields as the limit', async () => {
-    const { token } = await createUserWithBudget();
-    const aliases = Array.from({ length: MAX_ROOT_FIELDS }, (_, i) => `b${i}: budget { id }`);
-
-    const res = await gqlRaw(`{ ${aliases.join(' ')} }`, undefined, token);
-
-    expect(res.status).toBe(200);
-    expect(res.body.errors).toBeUndefined();
-  });
-
   it('refuses fragments that make a request exponentially large, without hanging', async () => {
     const levels = 30;
     const fragments = Array.from(

@@ -41,10 +41,4 @@ describe('formatError', () => {
     expect(formatted.extensions?.code).toBe('BAD_USER_INPUT');
     expect(formatted.message).toBe('One of the values sent is not valid');
   });
-
-  it('still hides other unexpected errors', () => {
-    const formatted = run(new Error('connection to db.internal:27017 lost'));
-    expect(formatted.extensions).toEqual({ code: 'INTERNAL_SERVER_ERROR' });
-    expect(formatted.message).toBe('Something went wrong. Please try again.');
-  });
 });

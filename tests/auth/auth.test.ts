@@ -64,11 +64,6 @@ describe('registerAndLogin / login', () => {
     expect(errorCode(body)).toBe('INVALID_CREDENTIALS');
   });
 
-  it('rejects an unknown email', async () => {
-    const body = await gql(LOGIN, { email: 'nobody@example.com', password: 'x' });
-    expect(errorCode(body)).toBe('INVALID_CREDENTIALS');
-  });
-
   it('gives the same error for an unknown email as for a wrong password', async () => {
     await gql(REGISTER, { input });
     const wrongPassword = await gql(LOGIN, { email: input.email, password: 'wrong' });

@@ -1,7 +1,7 @@
 import mongoose, { Schema, Types, type HydratedDocument } from 'mongoose';
 import { PaymentCategory } from '../../constants/payment';
 import { PaymentType } from '../../constants/payment/paymentType';
-import { NAME_COLLATION } from '../../constants/payment/nameCollation';
+import { CASE_INSENSITIVE_COLLATION } from '../../constants/caseInsensitiveCollation';
 import { enumValues } from '../../utils/helpers/enumHelpers';
 import { toPence } from '../../utils/helpers/moneyHelpers';
 import {
@@ -71,7 +71,7 @@ const OneOffPaymentSchema = new Schema<OneOffPayment>({
 // Also speeds up duplicate name checks during creation
 OneOffPaymentSchema.index(
   { budget: 1, name: 1 },
-  { unique: true, collation: NAME_COLLATION, name: 'budget_name_unique' }
+  { unique: true, collation: CASE_INSENSITIVE_COLLATION, name: 'budget_name_unique' }
 );
 
 // Used for finding all payments belonging to a budget

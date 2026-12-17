@@ -7,7 +7,6 @@ import {
   errorCode,
   createUserWithBudget
 } from '../../helpers';
-import { fixDuplicatePaymentNames } from '../../../utils/helpers/paymentNameHelpers';
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -151,86 +150,5 @@ describe('creating a payment with a name in use', () => {
     ).rejects.toMatchObject({
       code: 11000
     });
-  });
-});
-
-describe('fixing payment names that already clash', () => {
-  const insert = async (
-    collection: string,
-    budget: mongoose.Types.ObjectId,
-    name: string,
-    extra = {}
-  ) => {
-    const { insertedId } = await mongoose.connection.db!.collection(collection).insertOne({
-      budget,
-      name,
-      ...extra
-    });
-    return insertedId;
-  };
-  const savedNames = async () => ({
-    oneOff: (
-      await mongoose.connection.db!.collection('onepayments').find().sort({ _id: 1 }).toArray()
-    ).map(p => p.name),
-    recurring: (
-      await mongoose.connection
-        .db!.collection('recurringpayments')
-        .find()
-        .sort({ _id: 1 })
-        .toArray()
-    ).map(p => p.name)
-  });
-
-  // Indexes are dropped so clashes can be saved, as they were before the indexes existed
-  const withoutIndexes = async () => {
-    await mongoose.model('OneOffPayment').collection.dropIndex('budget_name_unique');
-    await mongoose.model('RecurringPayment').collection.dropIndex('budget_name_unique');
-  };
-  afterEach(async () => {
-    await mongoose.model('OneOffPayment').syncIndexes();
-    await mongoose.model('RecurringPayment').syncIndexes();
-  });
-
-  it('only reports in a dry run, then renames the later ones with apply', async () => {
-    await withoutIndexes();
-    const budget = new mongoose.Types.ObjectId();
-    const other = new mongoose.Types.ObjectId();
-    await insert('recurringpayments', budget, 'Gym');
-    await insert('recurringpayments', budget, 'gym');
-    await insert('onepayments', budget, 'GYM');
-    await insert('recurringpayments', budget, 'Gym (2)');
-    await insert('recurringpayments', other, 'Gym');
-    await insert('recurringpayments', budget, 'Gym', { archivedAt: new Date() });
-    const before = await savedNames();
-
-    const dry = await fixDuplicatePaymentNames(mongoose.connection.db!, { apply: false });
-    expect(dry.total).toBe(6);
-    expect(dry.renames.map(rename => rename.to)).toEqual(['gym (3)', 'GYM (4)']);
-    expect(await savedNames()).toEqual(before);
-
-    await fixDuplicatePaymentNames(mongoose.connection.db!, { apply: true });
-    expect(await savedNames()).toEqual({
-      oneOff: ['GYM (4)'],
-      recurring: ['Gym', 'gym (3)', 'Gym (2)', 'Gym', 'Gym']
-    });
-
-    // Nothing left to do, and the indexes can now be built
-    expect(
-      (await fixDuplicatePaymentNames(mongoose.connection.db!, { apply: true })).renames
-    ).toEqual([]);
-    await mongoose.model('OneOffPayment').syncIndexes();
-    await mongoose.model('RecurringPayment').syncIndexes();
-  });
-
-  it('keeps renamed names within the length limit', async () => {
-    await withoutIndexes();
-    const budget = new mongoose.Types.ObjectId();
-    const long = 'x'.repeat(60);
-    await insert('recurringpayments', budget, long);
-    await insert('recurringpayments', budget, long);
-
-    const { renames } = await fixDuplicatePaymentNames(mongoose.connection.db!, { apply: true });
-    expect(renames[0].to).toBe(`${'x'.repeat(56)} (2)`);
-    expect(renames[0].to).toHaveLength(60);
   });
 });

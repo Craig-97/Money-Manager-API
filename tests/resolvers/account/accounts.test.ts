@@ -866,7 +866,6 @@ describe('savings interest', () => {
   const dailyAt = (balance: number, rate: number) =>
     (balance * 12 * ((1 + rate / 100) ** (1 / 12) - 1)) / 365;
   const roundTo = (value: number) => Math.round(value * 100) / 100;
-  const iso = (day: string) => day;
   // A date some days from today, as the API takes it
   const fromToday = (days: number) =>
     new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -900,7 +899,7 @@ describe('savings interest', () => {
 
     const after = await isaOf(token);
     expect(after.interest.accrued).toBeCloseTo(dailyAt(100000, 3.65) * 10, 6);
-    expect(iso(after.interest.accruedTo)).toBe(today());
+    expect(after.interest.accruedTo).toBe(today());
   });
 
   it('keeps what’s built up when the rate or day changes', async () => {
@@ -929,8 +928,8 @@ describe('savings interest', () => {
     // The 3rd before today, the month before the next payment
     const since = new Date(isa.interest.accruedTo);
     expect(since.getUTCDate()).toBe(3);
-    expect(iso(isa.interest.accruedTo) <= today()).toBe(true);
-    expect(iso(isa.interest.accruedTo) > fromToday(-32)).toBe(true);
+    expect(isa.interest.accruedTo <= today()).toBe(true);
+    expect(isa.interest.accruedTo > fromToday(-32)).toBe(true);
     expect(isa.interest.accrued).toBe(0);
   });
 
@@ -943,7 +942,7 @@ describe('savings interest', () => {
 
     const isa = await isaOf(token);
     expect(isa.interest.accrued).toBe(53.45);
-    expect(iso(isa.interest.accruedTo)).toBe(today());
+    expect(isa.interest.accruedTo).toBe(today());
   });
 
   it('puts the bank’s pending interest in place of what’s built up', async () => {
@@ -961,7 +960,7 @@ describe('savings interest', () => {
 
     const after = await isaOf(token);
     expect(after.interest.accrued).toBe(12);
-    expect(iso(after.interest.accruedTo)).toBe(today());
+    expect(after.interest.accruedTo).toBe(today());
   });
 
   it('won’t take negative pending interest', async () => {

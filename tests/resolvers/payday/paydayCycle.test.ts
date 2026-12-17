@@ -50,10 +50,6 @@ const SKIP = `mutation ($input: SkipRecurringPaymentsInput!) {
   }
 }`;
 
-// Dates come back through GraphQL String as epoch milliseconds
-// Days come back as YYYY-MM-DD
-const apiDate = (iso: string) => iso;
-
 /*
  * Sets the date to shortly before these tests' payments start in 2030, so a payday then is the
  * next one: skipping goes no further ahead than that. Only the date: timers carry on as usual.
@@ -83,11 +79,11 @@ const setTodayBefore2030 = () => {
 
 const paid = (...dates: string[]) => ({
   kind: 'PAID',
-  dates: dates.map(apiDate)
+  dates
 });
 const skipped = (...dates: string[]) => ({
   kind: 'SKIPPED',
-  dates: dates.map(apiDate)
+  dates
 });
 
 // A £20 monthly expense unless the fields say otherwise
@@ -156,7 +152,7 @@ describe('recurring payment due dates', () => {
     const payment = await createPayment(token, budgetId, 'Netflix', '2030-01-31');
 
     expect(payment).toMatchObject({
-      nextDueDate: apiDate('2030-01-31'),
+      nextDueDate: '2030-01-31',
       thisCycle: []
     });
   });
@@ -193,7 +189,7 @@ describe('recurring payment due dates', () => {
       token
     );
     expect(budget.data.budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-02-01'),
+      nextDueDate: '2030-02-01',
       thisCycle: []
     });
   });
@@ -209,11 +205,11 @@ describe('recurring payment due dates', () => {
     const payments = byName(body.data.skipRecurringPayments.budget.recurringPayments);
     // 31 Jan moves on to the end of February
     expect(payments.Netflix).toMatchObject({
-      nextDueDate: apiDate('2030-02-28'),
+      nextDueDate: '2030-02-28',
       thisCycle: [paid('2030-01-31')]
     });
     expect(payments.Gym).toMatchObject({
-      nextDueDate: apiDate('2030-02-10'),
+      nextDueDate: '2030-02-10',
       thisCycle: [skipped('2030-01-10')]
     });
   });
@@ -226,7 +222,7 @@ describe('recurring payment due dates', () => {
     const body = await gql(UPDATE, { id, input: { firstPaymentDate: '2030-03-05' } }, token);
 
     expect(body.data.updateRecurringPayment.recurringPayment).toMatchObject({
-      nextDueDate: apiDate('2030-03-05'),
+      nextDueDate: '2030-03-05',
       thisCycle: []
     });
   });
@@ -239,7 +235,7 @@ describe('recurring payment due dates', () => {
     const body = await gql(UPDATE, { id, input: { lastPaymentDate: '2030-06-10' } }, token);
 
     expect(body.data.updateRecurringPayment.recurringPayment).toMatchObject({
-      nextDueDate: apiDate('2030-02-10'),
+      nextDueDate: '2030-02-10',
       thisCycle: [paid('2030-01-10')]
     });
   });
@@ -267,7 +263,7 @@ describe('recurring payment due dates', () => {
     const body = await gql(UPDATE, { id, input: { lastPaymentDate: null } }, token);
 
     expect(body.data.updateRecurringPayment.recurringPayment).toMatchObject({
-      nextDueDate: apiDate('2030-02-10'),
+      nextDueDate: '2030-02-10',
       thisCycle: [paid('2030-01-10')]
     });
   });
@@ -284,7 +280,7 @@ describe('recurring payment due dates', () => {
     );
 
     expect(body.data.updateRecurringPayment.recurringPayment).toMatchObject({
-      nextDueDate: apiDate('2030-02-10'),
+      nextDueDate: '2030-02-10',
       thisCycle: [paid('2030-01-10')]
     });
   });
@@ -323,7 +319,7 @@ describe('which payday can be started', () => {
     expect(late.errors).toBeUndefined();
     expect(late.data.startPaydayCycle.budget).toMatchObject({
       bankBalance: 1800,
-      cycleStartedOn: apiDate(day(-3))
+      cycleStartedOn: day(-3)
     });
 
     const today = await startOn(token, budgetId, day(0), 2500);
@@ -331,25 +327,24 @@ describe('which payday can be started', () => {
     expect(today.data.startPaydayCycle.budget.bankBalance).toBe(2500);
   });
 
-  it.each([
-    ['2019-01-31', 'PAYDAY_ALREADY_STARTED'],
-    ['9999-12-31', 'PAYDAY_IN_FUTURE']
-  ])('refuses %s without changing the balance', async (payday, code) => {
+  it('refuses a payday before the cycle started, without changing the balance', async () => {
     const { token, budgetId } = await createUserWithBudget();
     await cycleStartedOn(budgetId, day(-31));
     const before = await balanceOf(token);
 
-    const body = await startOn(token, budgetId, payday);
+    const body = await startOn(token, budgetId, '2019-01-31');
 
-    expect(errorCode(body)).toBe(code);
+    expect(errorCode(body)).toBe('PAYDAY_ALREADY_STARTED');
     expect(await balanceOf(token)).toEqual(before);
   });
 
-  it('refuses tomorrow', async () => {
+  it('refuses tomorrow, without changing the balance', async () => {
     const { token, budgetId } = await createUserWithBudget();
     await cycleStartedOn(budgetId, day(-31));
+    const before = await balanceOf(token);
 
     expect(errorCode(await startOn(token, budgetId, day(1)))).toBe('PAYDAY_IN_FUTURE');
+    expect(await balanceOf(token)).toEqual(before);
   });
 
   it('refuses a second start for the same payday, as from a tab left open', async () => {
@@ -392,11 +387,11 @@ describe('startPaydayCycle', () => {
     expect(body.errors).toBeUndefined();
     const { budget } = body.data.startPaydayCycle;
     expect(budget.bankBalance).toBe(2500.5);
-    expect(budget.cycleStartedOn).toBe(apiDate('2030-02-01'));
+    expect(budget.cycleStartedOn).toBe('2030-02-01');
     const payments = byName(budget.recurringPayments);
-    expect(payments.Netflix.nextDueDate).toBe(apiDate('2030-02-28'));
+    expect(payments.Netflix.nextDueDate).toBe('2030-02-28');
     // Not listed, so still due on its date in the last cycle
-    expect(payments.Gym.nextDueDate).toBe(apiDate('2030-01-10'));
+    expect(payments.Gym.nextDueDate).toBe('2030-01-10');
   });
 
   it('clears what was paid or skipped in the cycle that ended', async () => {
@@ -410,11 +405,11 @@ describe('startPaydayCycle', () => {
 
     const payments = byName(body.data.startPaydayCycle.budget.recurringPayments);
     expect(payments.Netflix).toMatchObject({
-      nextDueDate: apiDate('2030-02-28'),
+      nextDueDate: '2030-02-28',
       thisCycle: []
     });
     expect(payments.Gym).toMatchObject({
-      nextDueDate: apiDate('2030-02-10'),
+      nextDueDate: '2030-02-10',
       thisCycle: []
     });
   });
@@ -430,7 +425,7 @@ describe('startPaydayCycle', () => {
     const body = await startCycle(token, budgetId, '2030-02-01', [cleaner.id]);
 
     expect(body.data.startPaydayCycle.budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-02-11'),
+      nextDueDate: '2030-02-11',
       thisCycle: [paid('2030-02-04')]
     });
   });
@@ -443,9 +438,7 @@ describe('startPaydayCycle', () => {
 
     const body = await startCycle(token, budgetId, '2030-02-01', [cleaner.id]);
 
-    expect(body.data.startPaydayCycle.budget.recurringPayments[0].nextDueDate).toBe(
-      apiDate('2030-02-04')
-    );
+    expect(body.data.startPaydayCycle.budget.recurringPayments[0].nextDueDate).toBe('2030-02-04');
   });
 
   it('leaves payments due from payday on where they are, as they belong to the new cycle', async () => {
@@ -455,9 +448,7 @@ describe('startPaydayCycle', () => {
     const body = await startCycle(token, budgetId, '2030-01-31', [gym.id]);
 
     expect(body.errors).toBeUndefined();
-    expect(body.data.startPaydayCycle.budget.recurringPayments[0].nextDueDate).toBe(
-      apiDate('2030-02-04')
-    );
+    expect(body.data.startPaydayCycle.budget.recurringPayments[0].nextDueDate).toBe('2030-02-04');
   });
 
   it("refuses another user's budget", async () => {
@@ -516,7 +507,7 @@ describe('startPaydayCycle', () => {
       expect(budget.bankBalance).toBe(500);
       // £10 of interest goes on first, then the £20 comes off
       expect(budget.recurringPayments[0]).toMatchObject({
-        nextDueDate: apiDate('2030-02-10'),
+        nextDueDate: '2030-02-10',
         debt: { balance: 990 },
         thisCycle: []
       });
@@ -525,7 +516,7 @@ describe('startPaydayCycle', () => {
         kind: 'PAID',
         balanceChange: 0,
         open: false,
-        dates: [apiDate('2030-01-10')]
+        dates: ['2030-01-10']
       });
     });
 
@@ -545,12 +536,10 @@ describe('startPaydayCycle', () => {
 
       const payments = byName(body.data.startPaydayCycle.budget.recurringPayments);
       expect(payments.Gym).toMatchObject({
-        nextDueDate: apiDate('2030-02-10'),
-        history: [
-          { kind: 'SKIPPED', balanceChange: 0, open: false, dates: [apiDate('2030-01-10')] }
-        ]
+        nextDueDate: '2030-02-10',
+        history: [{ kind: 'SKIPPED', balanceChange: 0, open: false, dates: ['2030-01-10'] }]
       });
-      expect(payments.Phone).toMatchObject({ nextDueDate: apiDate('2030-01-12'), history: [] });
+      expect(payments.Phone).toMatchObject({ nextDueDate: '2030-01-12', history: [] });
     });
 
     it('records every left-over date of a weekly payment', async () => {
@@ -566,8 +555,8 @@ describe('startPaydayCycle', () => {
       });
 
       expect(body.data.startPaydayCycle.budget.recurringPayments[0]).toMatchObject({
-        nextDueDate: apiDate('2030-02-04'),
-        history: [{ kind: 'PAID', dates: ['2030-01-14', '2030-01-21', '2030-01-28'].map(apiDate) }]
+        nextDueDate: '2030-02-04',
+        history: [{ kind: 'PAID', dates: ['2030-01-14', '2030-01-21', '2030-01-28'] }]
       });
     });
 
@@ -596,15 +585,13 @@ describe('startPaydayCycle', () => {
       expect(budget.bankBalance).toBe(500);
       expect(budget.recurringPayments[0].thisCycle).toEqual([paid(day(-1))]);
       expect(budget.recurringPayments[0].history).toEqual([
-        { kind: 'PAID', balanceChange: 0, open: true, dates: [apiDate(day(-1))] }
+        { kind: 'PAID', balanceChange: 0, open: true, dates: [day(-1)] }
       ]);
 
       // Undone, the balance stays put, as nothing came off it
       const undone = await markUnpaid(token, budgetId, [gym.id]);
       expect(undone.data.markPaymentsUnpaid.budget).toMatchObject({ bankBalance: 500 });
-      expect(undone.data.markPaymentsUnpaid.budget.recurringPayments[0].nextDueDate).toBe(
-        apiDate(day(-1))
-      );
+      expect(undone.data.markPaymentsUnpaid.budget.recurringPayments[0].nextDueDate).toBe(day(-1));
     });
 
     it('marks one-off payments that already went out as paid without changing the balance', async () => {
@@ -694,7 +681,7 @@ describe('marking payments paid', () => {
     expect(budget.bankBalance).toBe(980);
     expect(budget.recurringPayments).toEqual([
       expect.objectContaining({
-        nextDueDate: apiDate('2030-02-28'),
+        nextDueDate: '2030-02-28',
         thisCycle: [paid('2030-01-31')]
       })
     ]);
@@ -712,7 +699,7 @@ describe('marking payments paid', () => {
     const { budget } = body.data.markPaymentsPaid;
     expect(budget.bankBalance).toBe(960);
     expect(budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-01-21'),
+      nextDueDate: '2030-01-21',
       thisCycle: [paid('2030-01-07'), paid('2030-01-14')]
     });
   });
@@ -814,7 +801,7 @@ describe('markPaymentsUnpaid', () => {
     const { budget } = body.data.markPaymentsUnpaid;
     expect(budget.bankBalance).toBe(1000);
     expect(budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-01-31'),
+      nextDueDate: '2030-01-31',
       thisCycle: []
     });
   });
@@ -832,7 +819,7 @@ describe('markPaymentsUnpaid', () => {
     const { budget } = body.data.markPaymentsUnpaid;
     expect(budget.bankBalance).toBe(980);
     expect(budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-01-14'),
+      nextDueDate: '2030-01-14',
       thisCycle: [paid('2030-01-07')]
     });
   });
@@ -848,7 +835,7 @@ describe('markPaymentsUnpaid', () => {
     const { budget } = body.data.markPaymentsUnpaid;
     expect(budget.bankBalance).toBe(1000);
     expect(budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-01-31'),
+      nextDueDate: '2030-01-31',
       thisCycle: []
     });
   });
@@ -861,7 +848,7 @@ describe('markPaymentsUnpaid', () => {
 
     const { budget } = body.data.markPaymentsUnpaid;
     expect(budget.bankBalance).toBe(1000);
-    expect(budget.recurringPayments[0].nextDueDate).toBe(apiDate('2030-01-31'));
+    expect(budget.recurringPayments[0].nextDueDate).toBe('2030-01-31');
   });
 });
 
@@ -880,7 +867,7 @@ describe('skipRecurringPayments', () => {
     expect(success).toBe(true);
     expect(budget.bankBalance).toBe(1000);
     expect(budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-02-28'),
+      nextDueDate: '2030-02-28',
       thisCycle: [skipped('2030-01-31')]
     });
   });
@@ -896,7 +883,7 @@ describe('skipRecurringPayments', () => {
     // Only the paid date's £20 has come off
     expect(budget.bankBalance).toBe(980);
     expect(budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-03-31'),
+      nextDueDate: '2030-03-31',
       thisCycle: [paid('2030-01-31'), skipped('2030-02-28')]
     });
   });
@@ -910,13 +897,13 @@ describe('skipRecurringPayments', () => {
     const body = await skip(token, budgetId, [cleaner.id], '2030-01-31');
 
     expect(body.data.skipRecurringPayments.budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-02-04'),
+      nextDueDate: '2030-02-04',
       thisCycle: [skipped('2030-01-07', '2030-01-14', '2030-01-21', '2030-01-28')]
     });
 
     const undone = await markUnpaid(token, budgetId, [cleaner.id]);
     expect(undone.data.markPaymentsUnpaid.budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-01-07'),
+      nextDueDate: '2030-01-07',
       thisCycle: []
     });
   });
@@ -928,7 +915,7 @@ describe('skipRecurringPayments', () => {
     const body = await skip(token, budgetId, [netflix.id], '2030-01-31');
 
     expect(body.data.skipRecurringPayments.budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2030-01-31'),
+      nextDueDate: '2030-01-31',
       thisCycle: []
     });
   });
@@ -952,7 +939,7 @@ describe('skipRecurringPayments', () => {
 
     expect(body.errors).toBeUndefined();
     expect(body.data.skipRecurringPayments.budget.recurringPayments[0]).toMatchObject({
-      nextDueDate: apiDate('2032-01-31'),
+      nextDueDate: '2032-01-31',
       thisCycle: [skipped('2030-01-31', '2031-01-31')]
     });
   });
@@ -974,7 +961,7 @@ describe('skipRecurringPayments', () => {
       token
     );
     expect(mine.data.budget.recurringPayments).toEqual([
-      { nextDueDate: apiDate('2030-01-07'), thisCycle: [] }
+      { nextDueDate: '2030-01-07', thisCycle: [] }
     ]);
   });
 
@@ -1029,14 +1016,14 @@ describe('dates on a weekend', () => {
 
     const body = await skip(token, budgetId, [gym.id], '2030-01-28');
     expect(byName(body.data.skipRecurringPayments.budget.recurringPayments).Gym).toMatchObject({
-      nextDueDate: apiDate('2030-01-26'),
+      nextDueDate: '2030-01-26',
       thisCycle: []
     });
 
     const rentBody = await skip(token, budgetId, [rent.id], '2030-02-02');
     expect(byName(rentBody.data.skipRecurringPayments.budget.recurringPayments).Rent).toMatchObject(
       {
-        nextDueDate: apiDate('2030-03-02'),
+        nextDueDate: '2030-03-02',
         thisCycle: [skipped('2030-02-02')]
       }
     );
@@ -1069,8 +1056,8 @@ describe('dates on a weekend', () => {
 
     expect(body.errors).toBeUndefined();
     const payments = byName(body.data.startPaydayCycle.budget.recurringPayments);
-    expect(payments.Gym.nextDueDate).toBe(apiDate('2030-02-26'));
-    expect(payments.Rent.nextDueDate).toBe(apiDate('2030-02-02'));
+    expect(payments.Gym.nextDueDate).toBe('2030-02-26');
+    expect(payments.Rent.nextDueDate).toBe('2030-02-02');
   });
 
   it('keeps a weekend payment that goes out on payday open, so it can still be undone', async () => {
@@ -1091,7 +1078,7 @@ describe('dates on a weekend', () => {
 
     const undone = await markUnpaid(token, budgetId, [gym.id]);
     expect(byName(undone.data.markPaymentsUnpaid.budget.recurringPayments).Gym).toMatchObject({
-      nextDueDate: apiDate('2030-01-26'),
+      nextDueDate: '2030-01-26',
       thisCycle: []
     });
   });

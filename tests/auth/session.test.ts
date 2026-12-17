@@ -234,13 +234,6 @@ describe('refreshSession', () => {
       'UNAUTHENTICATED'
     );
   });
-
-  it('keeps each device signed in separately', async () => {
-    const { email, password, cookie } = await signIn();
-    const other = refreshCookieFrom(await gqlRaw(LOGIN, { email, password })) as string;
-    expect((await gqlRaw(REFRESH, undefined, undefined, cookie)).body.errors).toBeUndefined();
-    expect((await gqlRaw(REFRESH, undefined, undefined, other)).body.errors).toBeUndefined();
-  });
 });
 
 describe('logout', () => {

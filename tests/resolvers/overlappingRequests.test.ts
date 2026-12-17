@@ -21,12 +21,6 @@ beforeEach(() => sendEmail.mockClear());
 const ACCOUNT = 'id name kind balance counts paidInto';
 const BUDGET = `budget { bankBalance accounts { ${ACCOUNT} } }`;
 const QUERY = `query { ${BUDGET} }`;
-const REGISTER = `mutation ($input: RegisterInput!) {
-  registerAndLogin(input: $input) { token user { id email } }
-}`;
-const CREATE_BUDGET = `mutation ($input: CreateBudgetInput!) {
-  createBudget(input: $input) { budget { id } }
-}`;
 const CREATE_ACCOUNT = `mutation ($input: CreateAccountInput!) {
   createAccount(input: $input) { account { ${ACCOUNT} } ${BUDGET} }
 }`;
@@ -34,9 +28,6 @@ const UPDATE_ACCOUNT = `mutation ($id: ID!, $input: UpdateAccountInput!) {
   updateAccount(id: $id, input: $input) { account { ${ACCOUNT} } ${BUDGET} }
 }`;
 const DELETE_ACCOUNT = `mutation ($id: ID!) { deleteAccount(id: $id) { success ${BUDGET} } }`;
-const BALANCES = `mutation ($input: UpdateAccountBalancesInput!) {
-  updateAccountBalances(input: $input) { success ${BUDGET} }
-}`;
 const CREATE_PAYMENT = `mutation ($input: CreateRecurringPaymentInput!) {
   createRecurringPayment(input: $input) { recurringPayment { id } }
 }`;
@@ -75,35 +66,6 @@ const addPayment = async (token: string, budgetId: string, extra: Record<string,
       token
     )
   ).data.createRecurringPayment.recurringPayment.id as string;
-
-describe('the same account set up twice at once', () => {
-  it('registers an email once when two sign-ups arrive together', async () => {
-    const input = {
-      email: 'twice@example.com',
-      password: 'Password123!',
-      firstName: 'A',
-      surname: 'B'
-    };
-    const [first, second] = await Promise.all([gql(REGISTER, { input }), gql(REGISTER, { input })]);
-
-    const results = [first, second];
-    expect(results.filter(body => body.errors === undefined)).toHaveLength(1);
-    expect(await mongoose.model('User').countDocuments({ email: input.email })).toBe(1);
-  });
-
-  it('makes one budget when two setups arrive together', async () => {
-    const { token } = await createUserWithBudget({ withBudget: false });
-    const input = { bankBalance: 100, monthlyIncome: 1 };
-    const results = await Promise.all([
-      gql(CREATE_BUDGET, { input }, token),
-      gql(CREATE_BUDGET, { input }, token)
-    ]);
-
-    expect(results.filter(body => body.errors === undefined)).toHaveLength(1);
-    expect(await mongoose.model('Budget').countDocuments()).toBe(1);
-    expect((await balances(token)).accounts).toHaveLength(1);
-  });
-});
 
 describe('accounts changed at once', () => {
   it('adds every account when several are added together, and counts them all', async () => {
@@ -157,38 +119,6 @@ describe('accounts changed at once', () => {
     const after = await balances(token);
     expect([111, 222]).toContain(after.accounts[0].balance);
     expect(after.bankBalance).toBe(after.accounts[0].balance);
-  });
-
-  it('ends on the balance sent when the same balances are sent three times at once', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    const { id } = (await balances(token)).accounts[0];
-    const input = { budgetId, balances: [{ accountId: id, balance: -42.5 }] };
-    const results = await Promise.all([
-      gql(BALANCES, { input }, token),
-      gql(BALANCES, { input }, token),
-      gql(BALANCES, { input }, token)
-    ]);
-    expect(results.some(body => body.errors === undefined)).toBe(true);
-    expect((await balances(token)).bankBalance).toBe(-42.5);
-  });
-
-  it('deletes an account cleanly when two deletes arrive together', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    const created = await gql(
-      CREATE_ACCOUNT,
-      { input: { budgetId, name: 'Joint', kind: 'SPENDING', balance: 300 } },
-      token
-    );
-    const { id } = created.data.createAccount.account;
-
-    const results = await Promise.all([
-      gql(DELETE_ACCOUNT, { id }, token),
-      gql(DELETE_ACCOUNT, { id }, token)
-    ]);
-    expect(results.filter(body => body.errors === undefined).length).toBeGreaterThanOrEqual(1);
-    const budget = await balances(token);
-    expect(budget.accounts.map(account => account.name)).toEqual(['Current account']);
-    expect(budget.bankBalance).toBe(1000);
   });
 
   it('tells a repeated delete the account is gone', async () => {

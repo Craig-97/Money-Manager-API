@@ -514,7 +514,6 @@ describe('interest built up on a debt', () => {
   const ACCRUAL = `query { budget { recurringPayments { id debt { balance accrued accruedTo } } } }`;
   const debtOf = async (token: string) =>
     (await gql(ACCRUAL, undefined, token)).data.budget.recurringPayments[0].debt;
-  const isoOf = (accruedTo: string) => accruedTo;
   const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
   const update = (token: string, id: string, input: Variables) => gql(UPDATE, { id, input }, token);
 
@@ -533,7 +532,7 @@ describe('interest built up on a debt', () => {
 
     const debt = await debtOf(token);
     expect(debt.accrued).toBe(0);
-    expect(isoOf(debt.accruedTo)).toBe('2029-12-15');
+    expect(debt.accruedTo).toBe('2029-12-15');
   });
 
   it('counts a new debt from when it’s added, before its first payment', async () => {
@@ -542,7 +541,7 @@ describe('interest built up on a debt', () => {
 
     const debt = await debtOf(token);
     expect(debt.accrued).toBe(0);
-    expect(isoOf(debt.accruedTo)).toBe(today());
+    expect(debt.accruedTo).toBe(today());
   });
 
   it('keeps what’s built up when only the rate changes, counted at the old rate first', async () => {
@@ -573,7 +572,7 @@ describe('interest built up on a debt', () => {
     // £1,200 + 30 days at 12% (£11.84) − £100
     const debt = await debtOf(token);
     expect(debt.balance).toBe(1111.84);
-    expect(isoOf(debt.accruedTo)).toBe('2026-10-31');
+    expect(debt.accruedTo).toBe('2026-10-31');
     expect(debt.accrued).toBe(0);
   });
 
@@ -587,7 +586,7 @@ describe('interest built up on a debt', () => {
 
     const debt = await debtOf(token);
     expect(debt).toMatchObject({ balance: 1200, accrued: 12 });
-    expect(isoOf(debt.accruedTo)).toBe('2030-01-31');
+    expect(debt.accruedTo).toBe('2030-01-31');
   });
 
   it('counts what’s built up at the balance before an overpayment', async () => {
@@ -605,7 +604,7 @@ describe('interest built up on a debt', () => {
     // £1 a day for ten days, at £3,650
     const debt = await debtOf(token);
     expect(debt.accrued).toBeCloseTo(10, 6);
-    expect(isoOf(debt.accruedTo)).toBe(today());
+    expect(debt.accruedTo).toBe(today());
   });
 });
 

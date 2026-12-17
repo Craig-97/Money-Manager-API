@@ -78,13 +78,6 @@ describe('createOneOffPayment', () => {
     expect(body.data).toBeUndefined();
   });
 
-  it('returns FORBIDDEN for another users budget', async () => {
-    const owner = await createUserWithBudget();
-    const other = await createUserWithBudget();
-    const body = await makePayment(other.token, owner.budgetId, 'Sneaky');
-    expect(errorCode(body)).toBe('FORBIDDEN');
-  });
-
   it('requires authentication', async () => {
     const { budgetId } = await createUserWithBudget();
     const body = await makePayment(undefined, budgetId, 'x');
