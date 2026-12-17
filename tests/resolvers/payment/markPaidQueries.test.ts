@@ -119,7 +119,7 @@ describe('database calls for paying and undoing payments', () => {
     );
     const [payment] = body.data.skipRecurringPayments.budget.recurringPayments;
     expect(payment.thisCycle).toHaveLength(2);
-    expect(payment.nextDueDate).toBe(String(new Date('2030-03-31').getTime()));
+    expect(payment.nextDueDate).toBe('2030-03-31');
   });
 
   it('still finds a payment when its id is sent in capitals', async () => {
@@ -135,6 +135,6 @@ describe('database calls for paying and undoing payments', () => {
     );
     expect(body.errors).toBeUndefined();
     const [payment] = body.data.skipRecurringPayments.budget.recurringPayments;
-    expect(payment.nextDueDate).toBe(String(new Date('2030-02-28').getTime()));
+    expect(payment.nextDueDate).toBe('2030-02-28');
   });
 });

@@ -63,7 +63,7 @@ describe('createRecurringPayment', () => {
       lastPaymentDate: null
     });
     // Date fields are exposed through GraphQL String, which serializes as epoch milliseconds
-    expect(recurringPayment.firstPaymentDate).toBe(String(new Date('2030-01-01').getTime()));
+    expect(recurringPayment.firstPaymentDate).toBe('2030-01-01');
     const budget = await mongoose.model('Budget').findById(budgetId).populate('recurringPayments');
     expect(budget.recurringPayments.map((r: { id: string }) => r.id)).toEqual([
       recurringPayment.id
@@ -89,7 +89,7 @@ describe('createRecurringPayment', () => {
     });
     expect(body.errors).toBeUndefined();
     expect(body.data.createRecurringPayment.recurringPayment).toMatchObject({
-      renewalDate: String(new Date('2031-01-01').getTime()),
+      renewalDate: '2031-01-01',
       renewalReminder: { off: false, days: 30 }
     });
   });
@@ -266,7 +266,7 @@ describe('updateRecurringPayment', () => {
     );
     expect(set.errors).toBeUndefined();
     expect(set.data.updateRecurringPayment.recurringPayment).toMatchObject({
-      renewalDate: String(new Date('2031-01-01').getTime()),
+      renewalDate: '2031-01-01',
       renewalReminder: { off: false, days: 14 }
     });
 

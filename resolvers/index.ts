@@ -1,3 +1,4 @@
+import { dateResolvers } from './common';
 import { userResolvers } from './user';
 import { budgetResolvers } from './budget';
 import { accountRecordResolvers, accountResolvers } from './account';
@@ -12,6 +13,7 @@ import { reminderResolvers } from './reminder';
 
 // Every topic's resolvers; makeExecutableSchema merges them
 export const resolvers = [
+  dateResolvers,
   userResolvers,
   budgetResolvers,
   accountResolvers,

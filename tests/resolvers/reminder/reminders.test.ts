@@ -22,7 +22,6 @@ const UPDATE = `mutation ($input: UpdateRemindersInput!) {
 const STATES = `query { budget { reminderStates { key read cleared snoozedUntil } } }`;
 
 const day = (offset: number) => addDays(ukDay(), offset).toISOString().slice(0, 10);
-const apiDay = (offset: number) => String(addDays(ukDay(), offset).getTime());
 
 describe('reminder settings', () => {
   it('starts with a day before payments, a month before renewals and payday on', async () => {
@@ -162,7 +161,7 @@ describe('updateReminders', () => {
     );
     expect(later.errors).toBeUndefined();
     expect(later.data.updateReminders.states).toEqual([
-      { key: KEY, read: false, cleared: false, snoozedUntil: apiDay(3) }
+      { key: KEY, read: false, cleared: false, snoozedUntil: day(3) }
     ]);
   });
 

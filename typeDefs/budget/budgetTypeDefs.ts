@@ -22,7 +22,7 @@ export const budgetTypeDefs = `
     notes: [Note!]!
     payday: Payday
     """The payday the current cycle was started on"""
-    cycleStartedOn: String
+    cycleStartedOn: Date
     """
     When a payment that falls on a weekend or bank holiday goes out, unless it has its own
     choice. Uses the bank holidays of the payday's region.

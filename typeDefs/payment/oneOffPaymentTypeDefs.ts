@@ -5,14 +5,14 @@ export const oneOffPaymentTypeDefs = `
     budget: ID!
     name: String!
     amount: Float!
-    dueDate: String!
+    dueDate: Date!
     type: PaymentType!
     category: PaymentCategory!
     """
     When it was marked paid. A paid one-off stays until the next payday, so it can be undone with
     markPaymentsUnpaid; payday clears it away.
     """
-    paidAt: String
+    paidAt: DateTime
     """When the reminder before it's due goes off"""
     dueReminder: ReminderTiming!
     """The account it goes out of, or comes into. Null: the one pay lands in."""

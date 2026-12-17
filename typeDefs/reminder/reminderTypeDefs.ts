@@ -42,7 +42,7 @@ export const reminderTypeDefs = `
     """Put away for good"""
     cleared: Boolean!
     """Put away until this day, when it goes off again"""
-    snoozedUntil: String
+    snoozedUntil: Date
   }
 
   """A private address a calendar app checks for the budget's dates: /cal/<token>.ics"""

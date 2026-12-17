@@ -58,8 +58,8 @@ describe('createOneOffPayment', () => {
       type: 'EXPENSE',
       category: 'GROCERIES'
     });
-    // Date fields are exposed through GraphQL String, which serializes as epoch milliseconds
-    expect(oneOffPayment.dueDate).toBe(String(new Date('2030-06-15').getTime()));
+    // Days are exposed through the Date scalar, as YYYY-MM-DD
+    expect(oneOffPayment.dueDate).toBe('2030-06-15');
     const budget = await mongoose.model('Budget').findById(budgetId).populate('oneOffPayments');
     expect(budget.oneOffPayments.map((r: { id: string }) => r.id)).toEqual([oneOffPayment.id]);
   });

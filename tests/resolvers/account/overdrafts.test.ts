@@ -451,6 +451,6 @@ describe('overdrawn savings', () => {
     expect(account.balance).toBe(-500);
     expect(account.interest.added).toEqual([]);
     // The payment was dealt with, not left due
-    expect(Number(account.interest.nextDate)).toBeGreaterThan(Date.now());
+    expect(Date.parse(account.interest.nextDate)).toBeGreaterThan(Date.now());
   });
 });

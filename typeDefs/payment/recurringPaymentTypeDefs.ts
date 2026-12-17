@@ -18,13 +18,13 @@ export const recurringPaymentTypeDefs = `
     category: PaymentCategory!
     frequency: PaymentFrequency!
     type: PaymentType!
-    firstPaymentDate: String!
-    lastPaymentDate: String
+    firstPaymentDate: Date!
+    lastPaymentDate: Date
     """
     The next date still to pay or skip, worked out from the schedule. Null once it has ended.
     Dates are as the schedule gives them, before moving off weekends and bank holidays.
     """
-    nextDueDate: String
+    nextDueDate: Date
     """
     Its pays and skips since the cycle started, oldest first: what the dashboard shows as paid or
     skipped, and what markPaymentsUnpaid takes back (the latest first)
@@ -46,7 +46,7 @@ export const recurringPaymentTypeDefs = `
     When a policy or contract renews; the payments carry on past it. Never set on yearly
     payments, which renew with each payment.
     """
-    renewalDate: String
+    renewalDate: Date
     """When the reminder before each due date goes off"""
     dueReminder: ReminderTiming!
     """
@@ -82,7 +82,7 @@ export const recurringPaymentTypeDefs = `
     """Yearly interest rate as a percentage, e.g. 24.9"""
     apr: Float!
     """When the balance was last set by hand, e.g. from a statement"""
-    balanceUpdatedAt: String
+    balanceUpdatedAt: DateTime
     """How much less it owes since payday, from payments marked paid and overpayments"""
     paidOffThisCycle: Float!
     """
@@ -90,9 +90,9 @@ export const recurringPaymentTypeDefs = `
     up to the start of accruedTo. It's added when the next payment is marked paid.
     """
     accrued: Float!
-    accruedTo: String
+    accruedTo: Date
     """When a fixed or offer rate ends, e.g. a mortgage fix. Its reminder is renewalReminder."""
-    rateEndsOn: String
+    rateEndsOn: Date
   }
 
   """Tracks a payment as a debt. On an update, null stops tracking it."""
@@ -112,7 +112,7 @@ export const recurringPaymentTypeDefs = `
     id: ID!
     kind: PaymentRecordKind!
     """The due dates it covers; the day it happened for an overpayment or a balance change"""
-    dates: [String!]!
+    dates: [Date!]!
     """What it did to the bank balance: negative for money out"""
     balanceChange: Float!
     """
@@ -129,7 +129,7 @@ export const recurringPaymentTypeDefs = `
     markPaymentsUnpaid, an overpayment with undoDebtOverpayment
     """
     open: Boolean!
-    createdAt: String!
+    createdAt: DateTime!
   }
 
   type PaymentRecordTransfer {
