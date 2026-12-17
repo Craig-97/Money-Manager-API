@@ -44,8 +44,6 @@ const BUDGET_QUERY = `query { ${BUDGET} }`;
 const DELETE_RECURRING = `mutation ($ids: [ID!]!) { batchDeleteRecurringPayments(ids: $ids) { success } }`;
 const DELETE_ONE_OFF = `mutation ($ids: [ID!]!) { batchDeleteOneOffPayments(ids: $ids) { success } }`;
 
-// Days come back as YYYY-MM-DD
-const apiDate = (iso: string) => iso;
 const records = () => mongoose.model('PaymentRecord');
 
 // A £100 monthly expense due 31 Jan 2030, unless the fields say otherwise
@@ -134,7 +132,7 @@ describe('payment history', () => {
       'BALANCE_SET'
     ]);
     expect(history[2]).toMatchObject({
-      dates: [apiDate('2030-01-31')],
+      dates: ['2030-01-31'],
       balanceChange: -100,
       open: true,
       debt: { interest: 12, reduction: 88, balanceAfter: 1112 }
@@ -164,8 +162,8 @@ describe('payment history', () => {
     );
 
     expect(body.data.budget.recurringPayments[0].history).toEqual([
-      { dates: [apiDate('2030-01-21')] },
-      { dates: [apiDate('2030-01-14')] }
+      { dates: ['2030-01-21'] },
+      { dates: ['2030-01-14'] }
     ]);
   });
 
@@ -188,7 +186,7 @@ describe('payment history', () => {
     expect(body.errors).toBeUndefined();
     const { historyYears, older, none } = body.data.recurringPayment;
     expect(historyYears).toEqual([2031, 2030]);
-    expect(older).toEqual([{ dates: [apiDate('2030-12-31')], account: expect.any(String) }]);
+    expect(older).toEqual([{ dates: ['2030-12-31'], account: expect.any(String) }]);
     expect(none).toEqual([]);
   });
 
@@ -333,7 +331,7 @@ describe('payday', () => {
 
     expect(afterPayday.thisCycle).toEqual([]);
     expect(afterPayday.history).toEqual([expect.objectContaining({ kind: 'PAID', open: false })]);
-    expect(afterPayday.nextDueDate).toBe(apiDate('2030-02-28'));
+    expect(afterPayday.nextDueDate).toBe('2030-02-28');
   });
 
   it('keeps open anything already dealt with from payday on', async () => {
@@ -345,7 +343,7 @@ describe('payday', () => {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((budget as any).recurringPayments[0].thisCycle).toEqual([
-      { kind: 'PAID', dates: [apiDate('2030-01-31')] }
+      { kind: 'PAID', dates: ['2030-01-31'] }
     ]);
   });
 

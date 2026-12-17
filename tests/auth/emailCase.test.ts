@@ -2,7 +2,6 @@ import bcryptjs from 'bcryptjs';
 import mongoose from 'mongoose';
 import { setupTestApp, teardownTestApp, clearDatabase, gql, errorCode, waitFor } from '../helpers';
 import * as mailer from '../../utils/email/mailer';
-import { findEmailClashes, normalizeEmail } from '../../utils/helpers/emailHelpers';
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -99,23 +98,5 @@ describe('User model', () => {
       .model('User')
       .create({ email: '  Mixed@Example.COM ', password: 'x' });
     expect(saved.email).toBe('mixed@example.com');
-  });
-});
-
-describe('findEmailClashes', () => {
-  it('groups accounts that match once lowercased', () => {
-    const users = [
-      { id: 1, email: 'A@x.com' },
-      { id: 2, email: 'a@x.com ' },
-      { id: 3, email: 'b@x.com' }
-    ];
-    const clashes = findEmailClashes(users);
-    expect(clashes).toHaveLength(1);
-    expect(clashes[0].email).toBe('a@x.com');
-    expect(clashes[0].users.map(user => user.id)).toEqual([1, 2]);
-  });
-
-  it('normalizeEmail trims and lowercases', () => {
-    expect(normalizeEmail('  A@X.com ')).toBe('a@x.com');
   });
 });

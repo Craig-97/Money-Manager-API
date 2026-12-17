@@ -63,6 +63,7 @@ describe('the same request arriving more than once at once', () => {
     expect(results.filter(body => body.errors === undefined)).toHaveLength(1);
     expect(results.map(errorCode).filter(Boolean)).toEqual(['BUDGET_EXISTS']);
     expect(await mongoose.model('Budget').countDocuments()).toBe(1);
+    expect((await balances(token)).accounts).toHaveLength(1);
   });
 
   it('accepts the same balances sent three times at once', async () => {

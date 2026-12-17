@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { hash as hashPassword, verify as verifyPassword } from '@node-rs/bcrypt';
 import jwt from 'jsonwebtoken';
 import { ThemePreference } from '../../constants/user/themePreference';
+import { isDuplicateKey } from '../../utils/helpers/duplicateKey';
 import { checkAuth } from '../../middleware/isAuth';
 import { Budget } from '../../models/budget/Budget';
 import { Account } from '../../models/account/Account';
@@ -193,8 +194,7 @@ const saveWithUniqueEmail = async (user: { save: () => Promise<unknown> }) => {
   try {
     await user.save();
   } catch (error) {
-    const { code, keyPattern } = (error ?? {}) as { code?: number; keyPattern?: object };
-    if (code === 11000 && keyPattern && 'email' in keyPattern) throw USER_EXISTS();
+    if (isDuplicateKey(error, 'email')) throw USER_EXISTS();
     throw error;
   }
 };

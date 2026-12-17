@@ -1,7 +1,8 @@
 import type { ClientSession, Types } from 'mongoose';
-import { NAME_COLLATION } from '../../../constants/payment/nameCollation';
+import { CASE_INSENSITIVE_COLLATION } from '../../../constants/caseInsensitiveCollation';
 import { OneOffPayment } from '../../../models/payment/OneOffPayment';
 import { IN_USE, RecurringPayment } from '../../../models/payment/RecurringPayment';
+import { isDuplicateKey } from '../../helpers/duplicateKey';
 import { PAYMENT_EXISTS } from '../../errors';
 
 // No two payments in a budget, one-off or recurring, share a name, whatever the case. excludeId is
@@ -26,7 +27,7 @@ export const validateUniqueName = async (
     budget: budgetId,
     _id: { $ne: excludeId }
   })
-    .collation(NAME_COLLATION)
+    .collation(CASE_INSENSITIVE_COLLATION)
     .session(session);
 
   if (existingPayment) {
@@ -41,7 +42,7 @@ export const validateUniqueName = async (
     ...IN_USE,
     _id: { $ne: excludeId }
   })
-    .collation(NAME_COLLATION)
+    .collation(CASE_INSENSITIVE_COLLATION)
     .session(session);
 
   if (existingRecurringPayment) {
@@ -71,8 +72,7 @@ export const saveWithUniqueName = async <T>(
   try {
     return await payment.save({ session });
   } catch (error) {
-    const { code, keyPattern } = (error ?? {}) as { code?: number; keyPattern?: object };
-    if (code === 11000 && keyPattern && 'name' in keyPattern) throw PAYMENT_EXISTS(payment.name);
+    if (isDuplicateKey(error, 'name')) throw PAYMENT_EXISTS(payment.name);
     throw error;
   }
 };

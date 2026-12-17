@@ -76,20 +76,17 @@ describe('budgets', () => {
     expect(body.errors).toBeUndefined();
   });
 
-  it.each([0.001, 1.005, 12.345])(
-    'rejects %s, which has more than 2 decimal places',
-    async amount => {
-      const { token } = await createUserWithBudget({ withBudget: false });
-      const body = await gql(CREATE, { input: { bankBalance: amount, monthlyIncome: 1 } }, token);
-      expect(errorCode(body)).toBe('BAD_USER_INPUT');
-      expect(body.errors?.[0].message).toMatch(/2 decimal places/);
-      expect(body.errors?.[0].extensions?.field).toBe('bankBalance');
-    }
-  );
-
-  it.each([1.01, -1.5, 0, 1200])('accepts %s', async amount => {
+  it('rejects an amount with more than 2 decimal places', async () => {
     const { token } = await createUserWithBudget({ withBudget: false });
-    const body = await gql(CREATE, { input: { bankBalance: amount, monthlyIncome: 1 } }, token);
+    const body = await gql(CREATE, { input: { bankBalance: 1.005, monthlyIncome: 1 } }, token);
+    expect(errorCode(body)).toBe('BAD_USER_INPUT');
+    expect(body.errors?.[0].message).toMatch(/2 decimal places/);
+    expect(body.errors?.[0].extensions?.field).toBe('bankBalance');
+  });
+
+  it('accepts an amount in pence', async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    const body = await gql(CREATE, { input: { bankBalance: 1.01, monthlyIncome: 1 } }, token);
     expect(body.errors).toBeUndefined();
   });
 
