@@ -1,4 +1,4 @@
-import type { ClientSession, Types } from 'mongoose';
+import type { Types } from 'mongoose';
 import type { Request } from 'express';
 import { PaymentType } from '../../constants/payment/paymentType';
 import { PaymentRecordKind } from '../../constants/payment/paymentRecordKind';
@@ -77,7 +77,7 @@ import {
   nextOccurrence,
   ukDay
 } from '../../utils';
-import { BatchedWrites, directWrites, type Writes } from '../payment/paymentWrites';
+import { Writes } from '../payment/paymentWrites';
 import {
   accountsOf,
   checkPaymentAccounts,
@@ -321,7 +321,8 @@ const startPaydayCycle = async (
       dueDate: { $lt: cycleStart }
     }).session(session);
 
-    const writes = directWrites(session);
+    const writes = new Writes(session, budgetId);
+    await writes.load();
     // Sequential: operations within a transaction session can't run in parallel
     for (const payment of payments) {
       let changed = false;
@@ -351,14 +352,17 @@ const startPaydayCycle = async (
       }
       if (!changed) continue;
       payment.increment();
-      await payment.save({ session });
+      writes.save(payment);
     }
 
-    for (const id of alreadyPaid?.oneOffPaymentIds ?? []) {
-      const payment = await oneOffInBudget(id, { budgetId, session });
+    const oneOffIds = alreadyPaid?.oneOffPaymentIds ?? [];
+    const oneOff = await oneOffsInBudget(oneOffIds, { budgetId, writes });
+    for (const id of oneOffIds) {
+      const payment = oneOff(id);
       if (payment.paidAt) continue;
       await payOneOff(payment, { balanceChange: 0, writes });
     }
+    await writes.flush();
 
     // The balances the user confirmed go on last, over anything moved into accounts above
     const paidInto = await paidIntoAccountOf(budgetId, session);
@@ -395,7 +399,7 @@ const movesOf = async (budgetId: string) => {
 
 /* Moves an account's balance; none means the one pay lands in */
 const moveOn = async (
-  writes: BatchedWrites,
+  writes: Writes,
   { account, amount }: { account: AccountId; amount: number }
 ) => {
   if (!amount) return;
@@ -412,16 +416,13 @@ const moveOn = async (
 const changeRecurringPayments = (
   budgetId: string,
   recurringPaymentIds: string[],
-  change: (
-    payment: RecurringPaymentDocument,
-    writes: BatchedWrites
-  ) => Promise<BalanceEffect | null>,
+  change: (payment: RecurringPaymentDocument, writes: Writes) => Promise<BalanceEffect | null>,
   // Further work in the same transaction, moving balances itself; returns the one-offs it looked at
-  more?: (writes: BatchedWrites) => Promise<OneOffPaymentDocument[]>
+  more?: (writes: Writes) => Promise<OneOffPaymentDocument[]>
 ) =>
   withTransaction(async session => {
     const budget = await budgetOrThrow(budgetId, session);
-    const writes = new BatchedWrites(session, budgetId);
+    const writes = new Writes(session, budgetId);
     await writes.load();
     const found = await RecurringPayment.find({
       _id: { $in: recurringPaymentIds },
@@ -479,7 +480,7 @@ const handle = async (
   } = { balanceChange: 0 }
 ) => {
   if (!dates.length) return false;
-  await writes.add(
+  writes.add(
     new PaymentRecord({
       budget: payment.budget,
       recurringPayment: payment._id,
@@ -533,7 +534,7 @@ const payInto = async (
 /* The budget's one-offs with these ids, read once; one that isn't there is not found */
 const oneOffsInBudget = async (
   ids: string[],
-  { budgetId, writes }: { budgetId: string; writes: BatchedWrites }
+  { budgetId, writes }: { budgetId: string; writes: Writes }
 ) => {
   const found = await OneOffPayment.find({ _id: { $in: ids }, budget: budgetId }).session(
     writes.session
@@ -548,18 +549,6 @@ const oneOffsInBudget = async (
   };
 };
 
-/* A one-off in the budget, or not found */
-const oneOffInBudget = async (
-  id: string,
-  { budgetId, session }: { budgetId: string; session: ClientSession }
-) => {
-  const payment = await OneOffPayment.findOne({ _id: id, budget: budgetId }).session(session);
-  if (!payment) {
-    throw PAYMENT_NOT_FOUND(id);
-  }
-  return payment;
-};
-
 /*
  * Marks a one-off paid on its due date, or today, and records what that did to the balance: on
  * `account`, or none when nothing came off
@@ -572,7 +561,7 @@ const payOneOff = async (
     writes
   }: { balanceChange: number; account?: Types.ObjectId; writes: Writes }
 ) => {
-  await writes.add(
+  writes.add(
     new PaymentRecord({
       budget: payment.budget,
       oneOffPayment: payment._id,
@@ -585,7 +574,7 @@ const payOneOff = async (
   );
   payment.paidAt = new Date();
   payment.increment();
-  await writes.save(payment);
+  writes.save(payment);
 };
 
 /* The recurring payments to pay, each once, with the date the app is paying */

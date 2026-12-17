@@ -89,22 +89,6 @@ export const addInterestDue = async (account: AccountDocument, session: ClientSe
 };
 
 /*
- * Moves an account's balance by an amount: a payment out of or into it. The balance wasn't typed
- * in, so how old it is stays as it was. An account deleted since is left alone.
- */
-export const moveMoney = async (
-  account: AccountId,
-  { amount, session }: { amount: number; session: ClientSession }
-) => {
-  if (!amount) return;
-  const found = await Account.findById(account).session(session);
-  if (!found) return;
-  await addInterestDue(found, session);
-  found.balance = roundPence(found.balance + amount);
-  await found.save({ session });
-};
-
-/*
  * The account an expense that names none is recorded on: where pay lands, once there's more than one
  * account to spend from. With only one, none needs naming, and they follow where pay lands.
  */

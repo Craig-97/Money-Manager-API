@@ -2,42 +2,20 @@ import type { ClientSession, Document, Model, Types } from 'mongoose';
 import { Account } from '../../models/account/Account';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
 import { PAID_INTO_ACCOUNT_MISSING, roundPence } from '../../utils';
-import { addInterestDue, moveMoney } from '../account/accountResolvers';
+import { addInterestDue } from '../account/accountResolvers';
 
 type AccountId = Types.ObjectId | string | null | undefined;
 type AccountDocument = InstanceType<typeof Account>;
 type RecordDocument = InstanceType<typeof PaymentRecord>;
 
 /*
- * Where paying, skipping and undoing put what they change: a payment's new dates, its records,
- * and the balances it moves. Direct writes save each as it happens; batched writes (below) hold
- * them until `flush`.
+ * Where paying, skipping, undoing and starting a payday put what they change: a payment's new
+ * dates, its records, and the balances it moves. They're held until `flush`, which makes one call
+ * for each kind of document: the budget's accounts are read once, balances change in memory, and
+ * records are inserted together. All in the transaction's session, so it still commits or rolls
+ * back as one. Make a new one for each attempt of a transaction, as the retry reads everything again.
  */
-export interface Writes {
-  session: ClientSession;
-  /* A payment record to create */
-  add: (record: RecordDocument) => Promise<unknown> | void;
-  /* A changed document to save */
-  save: (document: Document) => Promise<unknown> | void;
-  /* Moves an account's balance; an account deleted since is left alone */
-  move: (account: AccountId, amount: number) => Promise<void>;
-}
-
-/* Writes straight to the database, one call each */
-export const directWrites = (session: ClientSession): Writes => ({
-  session,
-  add: record => record.save({ session }),
-  save: document => document.save({ session }),
-  move: (account, amount) => moveMoney(account as Types.ObjectId, { amount, session })
-});
-
-/*
- * Writes held until `flush`, which makes one call for each kind of document: the budget's accounts
- * are read once, balances change in memory, and records are inserted together. All in the
- * transaction's session, so it still commits or rolls back as one. Make a new one for each attempt
- * of a transaction, as the retry reads everything again.
- */
-export class BatchedWrites implements Writes {
+export class Writes {
   private accounts = new Map<string, AccountDocument | null>();
   private paidInto: AccountDocument | null = null;
   private records: RecordDocument[] = [];
@@ -59,7 +37,10 @@ export class BatchedWrites implements Writes {
     }
   }
 
-  /* Whatever `read` finds, read once however many times it's asked for */
+  /*
+   * Whatever `read` finds, read once however many times it's asked for. Kept here rather than in
+   * the caller, so a transaction that's tried again reads it again with its new writes
+   */
   async once<T>(key: string, read: () => Promise<T>): Promise<T> {
     if (!this.memo.has(key)) this.memo.set(key, await read());
     return this.memo.get(key) as T;
@@ -73,10 +54,12 @@ export class BatchedWrites implements Writes {
     return this.paidInto._id;
   }
 
+  /* A payment record to create */
   add = (record: RecordDocument) => {
     this.records.push(record);
   };
 
+  /* A changed document to save */
   save = (document: Document) => {
     const model = document.constructor as Model<never>;
     this.changed.set(model, [...(this.changed.get(model) ?? []), document]);
@@ -87,6 +70,11 @@ export class BatchedWrites implements Writes {
     this.removed.push(record._id);
   };
 
+  /*
+   * Moves an account's balance by an amount: a payment out of or into it. The interest that's come
+   * due goes on first. The balance wasn't typed in, so how old it is stays as it was. An account
+   * deleted since is left alone.
+   */
   move = async (account: AccountId, amount: number) => {
     if (!amount || !account) return;
     const key = String(account);
