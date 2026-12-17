@@ -106,32 +106,58 @@ const schedules: Schedule[] = FREQUENCIES.flatMap(frequency =>
 const describeSchedule = ({ firstPaymentDate, frequency, lastPaymentDate }: Schedule) =>
   `${frequency} from ${iso(firstPaymentDate)} to ${iso(lastPaymentDate ?? null) ?? 'no end'}`;
 
+// Ranges inside a year, across leap days, and over a few years
+const RANGES: [string, string][] = [
+  ['2022-06-01', '2023-03-01'],
+  ['2024-01-15', '2024-03-15'],
+  ['2024-02-29', '2025-03-01'],
+  ['2023-01-31', '2028-03-01'],
+  ['2026-12-15', '2026-12-15'],
+  ['2027-05-01', '2026-05-01']
+];
+
 describe('working out where to start gives the same dates as stepping from the first', () => {
-  it.each(schedules.map(schedule => [describeSchedule(schedule), schedule] as const))(
-    '%s',
-    (_, schedule) => {
+  // One test for each frequency, so a failure says which schedule and date differ without the
+  // hundreds of tests that one for every schedule would make
+  it.each(FREQUENCIES)('%s', frequency => {
+    const mismatches: string[] = [];
+    let compared = 0;
+    const compare = (what: string, actual: unknown, expected: unknown) => {
+      compared += 1;
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        mismatches.push(
+          `${what}: got ${JSON.stringify(actual)}, stepping from the first gives ${JSON.stringify(expected)}`
+        );
+      }
+    };
+
+    const forFrequency = schedules.filter(schedule => schedule.frequency === frequency);
+    for (const schedule of forFrequency) {
+      const name = describeSchedule(schedule);
       for (const from of FROM_DATES) {
-        expect(iso(nextOccurrence(schedule, from))).toBe(iso(oldNextOccurrence(schedule, from)));
-        expect(iso(previousOccurrence(schedule, from))).toBe(
+        compare(
+          `${name}, nextOccurrence from ${from.toISOString()}`,
+          iso(nextOccurrence(schedule, from)),
+          iso(oldNextOccurrence(schedule, from))
+        );
+        compare(
+          `${name}, previousOccurrence from ${from.toISOString()}`,
+          iso(previousOccurrence(schedule, from)),
           iso(oldPreviousOccurrence(schedule, from))
         );
       }
-      // Ranges inside a year, across leap days, and over a few years
-      const ranges: [string, string][] = [
-        ['2022-06-01', '2023-03-01'],
-        ['2024-01-15', '2024-03-15'],
-        ['2024-02-29', '2025-03-01'],
-        ['2023-01-31', '2028-03-01'],
-        ['2026-12-15', '2026-12-15'],
-        ['2027-05-01', '2026-05-01']
-      ];
-      for (const [from, until] of ranges) {
-        expect(occurrencesBefore(schedule, day(from), day(until)).map(iso)).toEqual(
+      for (const [from, until] of RANGES) {
+        compare(
+          `${name}, occurrencesBefore ${from} to ${until}`,
+          occurrencesBefore(schedule, day(from), day(until)).map(iso),
           oldOccurrencesBefore(schedule, day(from), day(until)).map(iso)
         );
       }
     }
-  );
+
+    expect(compared).toBe(forFrequency.length * (FROM_DATES.length * 2 + RANGES.length));
+    expect(mismatches).toEqual([]);
+  });
 
   it('agrees at the limit of how many dates a payment has', () => {
     const weekly: Schedule = { firstPaymentDate: day('2026-01-05'), frequency: 'WEEKLY' };
