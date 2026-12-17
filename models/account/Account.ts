@@ -1,6 +1,7 @@
 import mongoose, { Schema, Types } from 'mongoose';
 import { AccountKind } from '../../constants/account/accountKind';
 import { InterestFrequency } from '../../constants/account/interestFrequency';
+import { toPence } from '../../utils/helpers/moneyHelpers';
 
 // Interest the app added on its own, for the user to check against their bank
 export interface InterestAdded {
@@ -58,7 +59,7 @@ const AccountSchema = new Schema<Account>(
     budget: { type: Schema.Types.ObjectId, ref: 'Budget', required: [true, 'Budget ID required'] },
     name: { type: String, required: [true, 'Name required'] },
     kind: { type: String, enum: Object.values(AccountKind), required: true },
-    balance: { type: Number, required: true },
+    balance: { type: Number, required: true, set: toPence },
     counts: { type: Boolean, required: true },
     paidInto: { type: Boolean, default: false },
     interest: {
@@ -75,8 +76,8 @@ const AccountSchema = new Schema<Account>(
               new Schema<InterestAdded>(
                 {
                   date: { type: Date, required: true },
-                  amount: { type: Number, required: true },
-                  balanceAfter: { type: Number, required: true }
+                  amount: { type: Number, required: true, set: toPence },
+                  balanceAfter: { type: Number, required: true, set: toPence }
                 },
                 { _id: false }
               )

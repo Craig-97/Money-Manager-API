@@ -1,6 +1,7 @@
 import mongoose, { Schema, Types } from 'mongoose';
 import { AccountRecordKind } from '../../constants/account/accountRecordKind';
 import { enumValues } from '../../utils/helpers/enumHelpers';
+import { toPence } from '../../utils/helpers/moneyHelpers';
 
 /*
  * Something that changed an account's balance other than a payment: its opening balance, a balance
@@ -26,8 +27,8 @@ const accountRecordSchema = new Schema<AccountRecord>(
     account: { type: Schema.Types.ObjectId, ref: 'Account', required: true },
     kind: { type: String, enum: enumValues(AccountRecordKind), required: true },
     date: { type: Date, required: true },
-    change: { type: Number, required: true },
-    balanceAfter: { type: Number, required: true }
+    change: { type: Number, required: true, set: toPence },
+    balanceAfter: { type: Number, required: true, set: toPence }
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
