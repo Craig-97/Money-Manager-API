@@ -3,6 +3,7 @@ import { PaymentCategory } from '../../constants/payment';
 import { PaymentType } from '../../constants/payment/paymentType';
 import { NAME_COLLATION } from '../../constants/payment/nameCollation';
 import { enumValues } from '../../utils/helpers/enumHelpers';
+import { toPence } from '../../utils/helpers/moneyHelpers';
 import {
   reminderTimingSchema,
   USUAL_TIMING,
@@ -34,7 +35,8 @@ const OneOffPaymentSchema = new Schema<OneOffPayment>({
   },
   amount: {
     type: Number,
-    required: true
+    required: true,
+    set: toPence
   },
   budget: {
     type: Schema.Types.ObjectId,

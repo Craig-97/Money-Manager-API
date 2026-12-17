@@ -6,6 +6,7 @@ import { addDays, nextOccurrence, ukDay } from '../../utils/dates';
 import { NAME_COLLATION } from '../../constants/payment/nameCollation';
 import { enumValues } from '../../utils/helpers/enumHelpers';
 import { PaymentRecord } from './PaymentRecord';
+import { toPence } from '../../utils/helpers/moneyHelpers';
 import {
   reminderTimingSchema,
   USUAL_TIMING,
@@ -70,8 +71,8 @@ export interface RecurringPayment {
 
 const debtSchema = new Schema<Debt>(
   {
-    balance: { type: Number, required: true, min: 0 },
-    startingBalance: { type: Number, default: null, min: 0 },
+    balance: { type: Number, required: true, min: 0, set: toPence },
+    startingBalance: { type: Number, default: null, min: 0, set: toPence },
     apr: { type: Number, required: true, min: 0, max: 100 },
     balanceUpdatedAt: { type: Date, default: null },
     accrued: { type: Number, default: 0 },
@@ -90,7 +91,8 @@ const recurringPaymentSchema = new Schema<RecurringPayment>({
   amount: {
     type: Number,
     required: true,
-    min: 0
+    min: 0,
+    set: toPence
   },
   budget: {
     type: Schema.Types.ObjectId,

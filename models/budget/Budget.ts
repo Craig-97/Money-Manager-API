@@ -1,6 +1,7 @@
 import mongoose, { Schema, Types, type HydratedDocument } from 'mongoose';
 import { NonWorkingDay } from '../../constants/payment/nonWorkingDay';
 import { enumValues } from '../../utils/helpers/enumHelpers';
+import { toPence } from '../../utils/helpers/moneyHelpers';
 
 // The bank balance lives on the budget's accounts.
 export interface Budget {
@@ -62,7 +63,7 @@ const calendarFeedSchema = new Schema<CalendarFeed>(
 
 // First define the schema
 const BudgetSchema = new Schema<Budget>({
-  monthlyIncome: Number,
+  monthlyIncome: { type: Number, set: toPence },
   user: { type: Schema.Types.ObjectId, ref: 'User' },
   cycleStartedOn: Date,
   reminderSettings: { type: reminderSettingsSchema, default: () => ({}) },

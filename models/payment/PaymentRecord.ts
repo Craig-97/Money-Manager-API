@@ -2,6 +2,7 @@ import mongoose, { Schema, Types } from 'mongoose';
 import { PaymentRecordKind } from '../../constants/payment/paymentRecordKind';
 import { PaymentType } from '../../constants/payment/paymentType';
 import { enumValues } from '../../utils/helpers/enumHelpers';
+import { toPence } from '../../utils/helpers/moneyHelpers';
 
 // What a payment was when the record was made, so the record still reads right after the payment
 // is renamed, or a paid one-off is cleared away at payday
@@ -68,9 +69,9 @@ const snapshotSchema = new Schema<PaymentSnapshot>(
 
 const recordDebtSchema = new Schema<RecordDebt>(
   {
-    interest: { type: Number, required: true },
-    reduction: { type: Number, required: true },
-    balanceAfter: { type: Number, required: true },
+    interest: { type: Number, required: true, set: toPence },
+    reduction: { type: Number, required: true, set: toPence },
+    balanceAfter: { type: Number, required: true, set: toPence },
     accruedBefore: { type: Number, default: null },
     accruedToBefore: { type: Date, default: null }
   },
@@ -80,7 +81,7 @@ const recordDebtSchema = new Schema<RecordDebt>(
 const recordTransferSchema = new Schema<RecordTransfer>(
   {
     account: { type: Schema.Types.ObjectId, ref: 'Account', required: true },
-    amount: { type: Number, required: true }
+    amount: { type: Number, required: true, set: toPence }
   },
   { _id: false }
 );
@@ -93,7 +94,7 @@ const paymentRecordSchema = new Schema<PaymentRecord>(
     payment: { type: snapshotSchema, required: true },
     kind: { type: String, enum: enumValues(PaymentRecordKind), required: true },
     dates: { type: [Date], required: true },
-    balanceChange: { type: Number, required: true },
+    balanceChange: { type: Number, required: true, set: toPence },
     account: { type: Schema.Types.ObjectId, ref: 'Account', default: null },
     debt: { type: recordDebtSchema, default: undefined },
     transfer: { type: recordTransferSchema, default: undefined },
