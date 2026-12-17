@@ -54,8 +54,8 @@ const payDate = (token: string, budgetId: string, id: string, nextDueDate: strin
 
 const bankBalance = (body: GqlBody) => body.data.markPaymentsPaid.budget.bankBalance;
 const dueDays = (body: GqlBody) =>
-  body.data.markPaymentsPaid.budget.recurringPayments.map((p: { nextDueDate: string }) =>
-    new Date(Number(p.nextDueDate)).toISOString().slice(0, 10)
+  body.data.markPaymentsPaid.budget.recurringPayments.map(
+    (p: { nextDueDate: string }) => p.nextDueDate
   );
 
 describe('marking a recurring payment paid for a date', () => {

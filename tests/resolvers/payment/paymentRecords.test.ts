@@ -43,7 +43,8 @@ const BUDGET_QUERY = `query { ${BUDGET} }`;
 const DELETE_RECURRING = `mutation ($ids: [ID!]!) { batchDeleteRecurringPayments(ids: $ids) { success } }`;
 const DELETE_ONE_OFF = `mutation ($ids: [ID!]!) { batchDeleteOneOffPayments(ids: $ids) { success } }`;
 
-const apiDate = (iso: string) => String(new Date(iso).getTime());
+// Days come back as YYYY-MM-DD
+const apiDate = (iso: string) => iso;
 const records = () => mongoose.model('PaymentRecord');
 
 // A £100 monthly expense due 31 Jan 2030, unless the fields say otherwise

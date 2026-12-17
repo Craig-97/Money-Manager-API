@@ -50,7 +50,8 @@ const SKIP = `mutation ($input: SkipRecurringPaymentsInput!) {
 }`;
 
 // Dates come back through GraphQL String as epoch milliseconds
-const apiDate = (iso: string) => String(new Date(iso).getTime());
+// Days come back as YYYY-MM-DD
+const apiDate = (iso: string) => iso;
 
 /*
  * Sets the date to shortly before these tests' payments start in 2030, so a payday then is the
@@ -163,7 +164,7 @@ describe('recurring payment due dates', () => {
       { firstPaymentDate: new Date('2020-01-15'), frequency: 'MONTHLY' },
       ukDay()
     );
-    expect(payment.nextDueDate).toBe(String(expected?.getTime()));
+    expect(payment.nextDueDate).toBe(expected?.toISOString().slice(0, 10));
   });
 
   it('is due from the budget setup too', async () => {
@@ -292,7 +293,7 @@ describe('a new budget', () => {
       { id: budgetId },
       token
     );
-    expect(body.data.budget.cycleStartedOn).toBe(String(ukDay().getTime()));
+    expect(body.data.budget.cycleStartedOn).toBe(ukDay().toISOString().slice(0, 10));
   });
 });
 

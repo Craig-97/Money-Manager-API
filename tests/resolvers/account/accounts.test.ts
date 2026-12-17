@@ -154,8 +154,8 @@ describe('accounts', () => {
       counts: true,
       purpose: 'Rainy day'
     });
-    expect(Number(body.data.updateAccount.account.balanceUpdatedAt)).toBeGreaterThanOrEqual(
-      Number(isa.balanceUpdatedAt)
+    expect(Date.parse(body.data.updateAccount.account.balanceUpdatedAt)).toBeGreaterThanOrEqual(
+      Date.parse(isa.balanceUpdatedAt)
     );
     expect(body.data.updateAccount.budget.bankBalance).toBe(9900);
   });
@@ -853,7 +853,7 @@ describe('savings interest', () => {
   const dailyAt = (balance: number, rate: number) =>
     (balance * 12 * ((1 + rate / 100) ** (1 / 12) - 1)) / 365;
   const roundTo = (value: number) => Math.round(value * 100) / 100;
-  const iso = (ms: string) => new Date(Number(ms)).toISOString().slice(0, 10);
+  const iso = (day: string) => day;
   // A date some days from today, as the API takes it
   const fromToday = (days: number) =>
     new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -914,7 +914,7 @@ describe('savings interest', () => {
 
     const isa = await isaOf(token);
     // The 3rd before today, the month before the next payment
-    const since = new Date(Number(isa.interest.accruedTo));
+    const since = new Date(isa.interest.accruedTo);
     expect(since.getUTCDate()).toBe(3);
     expect(iso(isa.interest.accruedTo) <= today()).toBe(true);
     expect(iso(isa.interest.accruedTo) > fromToday(-32)).toBe(true);
@@ -975,7 +975,7 @@ describe('savings interest', () => {
     });
 
     expect(isa.interest).toMatchObject({ rate: 4.5, frequency: 'MONTHLY', day: 3 });
-    const next = new Date(Number(isa.interest.nextDate));
+    const next = new Date(isa.interest.nextDate);
     expect(next.getUTCDate()).toBe(3);
     expect(next.getTime()).toBeGreaterThan(Date.now() - 86_400_000);
   });
@@ -1024,9 +1024,9 @@ describe('savings interest', () => {
     expect(after.balance).toBe(8650 + amount);
     expect(after.balanceUpdatedAt).toBe(isa.balanceUpdatedAt);
     expect(after.interest.added).toEqual([
-      { date: String(day(-10).getTime()), amount, balanceAfter: 8650 + amount }
+      { date: day(-10).toISOString().slice(0, 10), amount, balanceAfter: 8650 + amount }
     ]);
-    expect(Number(after.interest.nextDate)).toBeGreaterThan(Date.now() - 86_400_000);
+    expect(Date.parse(after.interest.nextDate)).toBeGreaterThan(Date.now() - 86_400_000);
     // Again, there's nothing more to add
     expect((await catchUp(token, budgetId)).balance).toBe(8650 + amount);
   });
@@ -1036,7 +1036,7 @@ describe('savings interest', () => {
     const isa = await addSavings(token, budgetId, {
       interest: { rate: 4.5, frequency: 'MONTHLY', day: 3 }
     });
-    const nextDate = new Date(Number(isa.interest.nextDate));
+    const nextDate = new Date(isa.interest.nextDate);
     const monthsBack = (months: number) => {
       const date = new Date(nextDate);
       date.setUTCMonth(date.getUTCMonth() - months);
@@ -1055,7 +1055,7 @@ describe('savings interest', () => {
 
     const after = await catchUp(token, budgetId);
 
-    expect(after.interest.added.map((added: { date: string }) => Number(added.date))).toEqual([
+    expect(after.interest.added.map((added: { date: string }) => Date.parse(added.date))).toEqual([
       monthsBack(3).getTime(),
       monthsBack(2).getTime(),
       monthsBack(1).getTime()
@@ -1063,7 +1063,7 @@ describe('savings interest', () => {
     const [first, , last] = after.interest.added;
     expect(last.balanceAfter).toBe(after.balance);
     expect(first.balanceAfter).toBe(8650 + first.amount);
-    expect(Number(after.interest.nextDate)).toBe(nextDate.getTime());
+    expect(Date.parse(after.interest.nextDate)).toBe(nextDate.getTime());
   });
 
   it('adds a payment that’s come before a typed balance, so later days earn on the new one', async () => {

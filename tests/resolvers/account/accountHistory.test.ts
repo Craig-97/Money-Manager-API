@@ -188,7 +188,7 @@ describe('account history', () => {
 
     const [interest] = (await accounts(token))['Easy access'].history;
     expect(interest).toMatchObject({ kind: 'INTEREST', change: 14.12, balanceAfter: 4014.12 });
-    expect(new Date(Number(interest.date)).getTime()).toBe(due.getTime());
+    expect(interest.date).toBe(due.toISOString().slice(0, 10));
   });
 
   it('pages by year, and says which years it has', async () => {

@@ -12,7 +12,7 @@ export const paydayTypeDefs = `
     """The payday as the schedule gives it, YYYY-MM-DD"""
     for: String!
     """When pay lands instead, YYYY-MM-DD"""
-    date: String!
+    date: Date!
   }
 
   type Payday {
@@ -28,7 +28,7 @@ export const paydayTypeDefs = `
     A payday, YYYY-MM-DD, that pay every few weeks counts from; quarterly and longer count from
     its month
     """
-    firstPayDate: String
+    firstPayDate: Date
     """Whose bank holidays a payday moves back off, along with weekends"""
     bankHolidayRegion: BankHolidayRegion
     """Paydays moved for one date only, soonest first"""

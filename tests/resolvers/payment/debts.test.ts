@@ -77,7 +77,7 @@ describe('tracking a payment as a debt', () => {
     expect(body.errors).toBeUndefined();
     const { debt } = created(body);
     expect(debt).toMatchObject({ balance: 1200, apr: 12, startingBalance: 3500 });
-    expect(Number(debt.balanceUpdatedAt)).toBeGreaterThan(Date.now() - 60_000);
+    expect(Date.parse(debt.balanceUpdatedAt)).toBeGreaterThan(Date.now() - 60_000);
   });
 
   it('starts from the balance when the starting balance is not given', async () => {
@@ -161,8 +161,8 @@ describe('updating a debt', () => {
     const body = await update(token, payment.id, { debt: { ...card, balance: 1150 } });
 
     expect(updated(body).debt.balance).toBe(1150);
-    expect(Number(updated(body).debt.balanceUpdatedAt)).toBeGreaterThan(
-      Number(payment.debt.balanceUpdatedAt)
+    expect(Date.parse(updated(body).debt.balanceUpdatedAt)).toBeGreaterThan(
+      Date.parse(payment.debt.balanceUpdatedAt)
     );
   });
 
@@ -252,7 +252,6 @@ describe('when a debt’s rate ends', () => {
   const update = (token: string, id: string, input: Variables) => gql(UPDATE, { id, input }, token);
   const updated = (body: GqlBody) => body.data.updateRecurringPayment.recurringPayment;
   const ends = '2031-03-01';
-  const endsAt = String(new Date(`${ends}T00:00:00Z`).getTime());
   const threeMonths = { off: false, days: 90 };
   const usual = { off: false, days: null };
 
@@ -271,7 +270,7 @@ describe('when a debt’s rate ends', () => {
 
     expect(body.errors).toBeUndefined();
     expect(created(body)).toMatchObject({
-      debt: { rateEndsOn: endsAt },
+      debt: { rateEndsOn: ends },
       renewalReminder: threeMonths
     });
   });
@@ -288,7 +287,7 @@ describe('when a debt’s rate ends', () => {
     const payment = created(await makePayment(token, budgetId, { debt: card }));
 
     const set = await update(token, payment.id, { debt: { ...card, rateEndsOn: ends } });
-    expect(updated(set).debt.rateEndsOn).toBe(endsAt);
+    expect(updated(set).debt.rateEndsOn).toBe(ends);
 
     const cleared = await update(token, payment.id, { debt: { ...card, rateEndsOn: null } });
     expect(updated(cleared).debt.rateEndsOn).toBeNull();
@@ -302,7 +301,7 @@ describe('when a debt’s rate ends', () => {
 
     const body = await update(token, payment.id, { debt: { ...card, balance: 1100 } });
 
-    expect(updated(body).debt).toMatchObject({ balance: 1100, rateEndsOn: endsAt });
+    expect(updated(body).debt).toMatchObject({ balance: 1100, rateEndsOn: ends });
   });
 
   it('allows three months before only with a rate end', async () => {
@@ -372,7 +371,7 @@ describe('when a debt’s rate ends', () => {
 
     expect(body.errors).toBeUndefined();
     const [payment] = body.data.createBudget.budget.recurringPayments;
-    expect(payment.debt.rateEndsOn).toBe(endsAt);
+    expect(payment.debt.rateEndsOn).toBe(ends);
   });
 });
 
@@ -510,7 +509,7 @@ describe('interest built up on a debt', () => {
   const ACCRUAL = `query { budget { recurringPayments { id debt { balance accrued accruedTo } } } }`;
   const debtOf = async (token: string) =>
     (await gql(ACCRUAL, undefined, token)).data.budget.recurringPayments[0].debt;
-  const isoOf = (accruedTo: string) => new Date(Number(accruedTo)).toISOString().slice(0, 10);
+  const isoOf = (accruedTo: string) => accruedTo;
   const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
   const update = (token: string, id: string, input: Variables) => gql(UPDATE, { id, input }, token);
 

@@ -19,13 +19,13 @@ export const accountTypeDefs = `
     """The day of the month a monthly payment lands on"""
     day: Int
     """When it's next paid. None once a fixed-term account has matured."""
-    nextDate: String
+    nextDate: Date
     """
     Interest built up since it was last paid, unrounded, worked out on each day's closing
     balance up to the start of accruedTo. The app adds the days since at the balance it has now.
     """
     accrued: Float!
-    accruedTo: String
+    accruedTo: Date
     """
     Payments the app added since the balance was last typed in, oldest first, to check against
     the bank
@@ -34,7 +34,7 @@ export const accountTypeDefs = `
   }
 
   type InterestAdded {
-    date: String!
+    date: Date!
     amount: Float!
     balanceAfter: Float!
   }
@@ -79,7 +79,7 @@ export const accountTypeDefs = `
     """A logo shown in place of its letter: a link to an image. Null: the letter."""
     iconUrl: String
     """When the balance was last typed in"""
-    balanceUpdatedAt: String!
+    balanceUpdatedAt: DateTime!
     """What moved its balance since its history started, newest first"""
     history(
       """The latest this many (up to 200; 50 by default)"""
@@ -99,7 +99,7 @@ export const accountTypeDefs = `
     id: ID!
     kind: AccountChangeKind!
     """The day it happened"""
-    date: String!
+    date: Date!
     """How far it moved the balance: negative for money out; the whole balance for OPENING"""
     change: Float!
     """

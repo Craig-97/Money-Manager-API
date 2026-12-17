@@ -12,7 +12,7 @@ export const noteTypeDefs = `
     body: String!
     color: NoteColor!
     """A day the note is about, e.g. an MOT"""
-    date: String
+    date: Date
     """Days before the date to remind, e.g. [30, 7]: 0, 1, 7, 14 or 30. Only used with a date."""
     remind: [Int!]!
     """
@@ -22,8 +22,8 @@ export const noteTypeDefs = `
     repeat: NoteRepeat!
     """The recurring payment it's about, on the same budget"""
     payment: ID
-    createdAt: String!
-    updatedAt: String!
+    createdAt: DateTime!
+    updatedAt: DateTime!
   }
 
   input CreateNoteInput {

@@ -27,9 +27,9 @@ describe('createNote', () => {
     const { success, note } = body.data.createNote;
     expect(success).toBe(true);
     expect(note).toMatchObject({ budget: budgetId, body: 'Buy milk' });
-    // Timestamps are Dates serialized through GraphQL String, i.e. epoch milliseconds
-    expect(note.createdAt).toMatch(/^\d{13}$/);
-    expect(note.updatedAt).toMatch(/^\d{13}$/);
+    // Timestamps are ISO 8601 in UTC
+    expect(note.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
+    expect(note.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
     const budget = await mongoose.model('Budget').findById(budgetId).populate('notes');
     expect(budget.notes.map((r: { id: string }) => r.id)).toEqual([note.id]);
   });
@@ -258,7 +258,7 @@ describe('note dates', () => {
     );
     expect(body.errors).toBeUndefined();
     expect(body.data.createNote.note).toMatchObject({
-      date: String(Date.parse('2030-11-07T00:00:00Z')),
+      date: '2030-11-07',
       remind: [30, 7],
       repeat: 'YEARLY',
       payment
