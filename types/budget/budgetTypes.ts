@@ -33,8 +33,6 @@ export interface PayRecurringPaymentInput {
 
 export interface MarkPaymentsPaidInput {
   budgetId: string;
-  // From apps opened before they sent the date being paid
-  recurringPaymentIds?: string[] | null;
   recurringPayments?: PayRecurringPaymentInput[] | null;
   oneOffPaymentIds: string[];
 }

@@ -89,6 +89,22 @@ export const refreshCookieFrom = (res: { headers: Record<string, unknown> }) => 
   return header?.find(cookie => cookie.startsWith('mm_refresh='))?.split(';')[0];
 };
 
+/*
+ * What the app sends to mark recurring payments paid: each id with the date it's paying, here
+ * whichever is next. An id that isn't a payment's goes with today, for the API to turn down.
+ */
+export const payingNext = async (ids: string[]) => {
+  const found = await mongoose
+    .model('RecurringPayment')
+    .find({ _id: { $in: ids.filter(id => mongoose.isValidObjectId(id)) } })
+    .lean<{ _id: mongoose.Types.ObjectId; nextDueDate?: Date | null }[]>();
+  const due = new Map(found.map(payment => [payment._id.toString(), payment.nextDueDate]));
+  return ids.map(id => ({
+    recurringPaymentId: id,
+    nextDueDate: (due.get(id.toLowerCase()) ?? new Date()).toISOString().slice(0, 10)
+  }));
+};
+
 // Returns the first error's code or undefined
 export const errorCode = (body: GqlBody) => body.errors?.[0]?.extensions?.code;
 

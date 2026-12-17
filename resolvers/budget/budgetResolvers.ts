@@ -588,20 +588,11 @@ const payOneOff = async (
   await writes.save(payment);
 };
 
-/*
- * The recurring payments to pay, each once, with the date being paid: the one the app sent, or
- * none from an app opened before it sent one, which pays whichever date is next
- */
-const datesToPay = ({
-  recurringPaymentIds,
-  recurringPayments
-}: Pick<MarkPaymentsPaidInput, 'recurringPaymentIds' | 'recurringPayments'>) => {
-  const dates = new Map<string, Date | null>();
+/* The recurring payments to pay, each once, with the date the app is paying */
+const datesToPay = ({ recurringPayments }: Pick<MarkPaymentsPaidInput, 'recurringPayments'>) => {
+  const dates = new Map<string, Date>();
   for (const { recurringPaymentId, nextDueDate } of recurringPayments ?? []) {
     if (!dates.has(recurringPaymentId)) dates.set(recurringPaymentId, fromIsoDay(nextDueDate));
-  }
-  for (const id of recurringPaymentIds ?? []) {
-    if (!dates.has(id)) dates.set(id, null);
   }
   return dates;
 };

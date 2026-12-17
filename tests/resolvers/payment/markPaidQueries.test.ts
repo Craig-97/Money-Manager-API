@@ -4,7 +4,8 @@ import {
   teardownTestApp,
   clearDatabase,
   createUserWithBudget,
-  gql
+  gql,
+  payingNext
 } from '../../helpers';
 
 beforeAll(setupTestApp);
@@ -65,11 +66,12 @@ describe('database calls for paying and undoing payments', () => {
     for (const size of [1, 10, 20]) {
       await clearDatabase();
       const { token, budgetId, ids } = await setUp(size);
+      const recurringPayments = await payingNext(ids);
       counts.push(
         await countCalls(async () => {
           const body = await gql(
             PAID,
-            { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } },
+            { input: { budgetId, recurringPayments, oneOffPaymentIds: [] } },
             token
           );
           expect(body.errors).toBeUndefined();
@@ -88,7 +90,7 @@ describe('database calls for paying and undoing payments', () => {
       const { token, budgetId, ids } = await setUp(size);
       await gql(
         PAID,
-        { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } },
+        { input: { budgetId, recurringPayments: await payingNext(ids), oneOffPaymentIds: [] } },
         token
       );
       counts.push(

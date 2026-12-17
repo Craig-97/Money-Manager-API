@@ -187,13 +187,17 @@ describe('ids', () => {
     [
       'markPaymentsPaid',
       'MarkPaymentsPaidInput',
-      budgetId => ({ budgetId, recurringPaymentIds: [NOT_AN_ID], oneOffPaymentIds: [] }),
-      'recurringPaymentIds.0'
+      budgetId => ({
+        budgetId,
+        recurringPayments: [{ recurringPaymentId: NOT_AN_ID, nextDueDate: '2030-01-31' }],
+        oneOffPaymentIds: []
+      }),
+      'recurringPayments.0.recurringPaymentId'
     ],
     [
       'markPaymentsPaid',
       'MarkPaymentsPaidInput',
-      budgetId => ({ budgetId, recurringPaymentIds: [], oneOffPaymentIds: [NOT_AN_ID] }),
+      budgetId => ({ budgetId, recurringPayments: [], oneOffPaymentIds: [NOT_AN_ID] }),
       'oneOffPaymentIds.0'
     ],
     [
@@ -250,7 +254,9 @@ describe('ids', () => {
       {
         input: {
           budgetId,
-          recurringPaymentIds: ['507f1f77bcf86cd799439011'],
+          recurringPayments: [
+            { recurringPaymentId: '507f1f77bcf86cd799439011', nextDueDate: '2030-01-31' }
+          ],
           oneOffPaymentIds: []
         }
       },

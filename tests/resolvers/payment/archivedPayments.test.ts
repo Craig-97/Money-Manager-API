@@ -8,7 +8,8 @@ import {
   errorCode,
   createUserWithBudget,
   debtInterestFrom,
-  type GqlBody
+  type GqlBody,
+  payingNext
 } from '../../helpers';
 import { gqlWithPaydaysOn } from '../../helpers/today';
 
@@ -72,7 +73,7 @@ const makePayment = async (
 const pay = async (token: string, budgetId: string, ids: string[]) => {
   const body = await gql(
     PAID,
-    { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } },
+    { input: { budgetId, recurringPayments: await payingNext(ids), oneOffPaymentIds: [] } },
     token
   );
   expect(body.errors).toBeUndefined();
@@ -152,7 +153,7 @@ describe('deleting a payment that has records', () => {
       errorCode(
         await gql(
           PAID,
-          { input: { budgetId, recurringPaymentIds: [gym], oneOffPaymentIds: [] } },
+          { input: { budgetId, recurringPayments: await payingNext([gym]), oneOffPaymentIds: [] } },
           token
         )
       )
