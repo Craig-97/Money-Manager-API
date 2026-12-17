@@ -4,7 +4,8 @@ import {
   teardownTestApp,
   clearDatabase,
   errorCode,
-  createUserWithBudget
+  createUserWithBudget,
+  payingNext
 } from '../../helpers';
 
 import { gqlWithPaydaysOn as gql } from '../../helpers/today';
@@ -268,7 +269,9 @@ describe('paying into savings', () => {
 
     const paid = await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [topUp.id], oneOffPaymentIds: [] } },
+      {
+        input: { budgetId, recurringPayments: await payingNext([topUp.id]), oneOffPaymentIds: [] }
+      },
       token
     );
     expect(paid.errors).toBeUndefined();
@@ -470,7 +473,9 @@ describe('spending accounts', () => {
 
     const paid = await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [energy.id], oneOffPaymentIds: [] } },
+      {
+        input: { budgetId, recurringPayments: await payingNext([energy.id]), oneOffPaymentIds: [] }
+      },
       token
     );
     expect(byName(paid.data.markPaymentsPaid.budget.accounts)).toMatchObject({
@@ -515,7 +520,13 @@ describe('spending accounts', () => {
 
     const paid = await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [interest.id], oneOffPaymentIds: [] } },
+      {
+        input: {
+          budgetId,
+          recurringPayments: await payingNext([interest.id]),
+          oneOffPaymentIds: []
+        }
+      },
       token
     );
     expect(byName(paid.data.markPaymentsPaid.budget.accounts)).toMatchObject({
@@ -545,7 +556,9 @@ describe('spending accounts', () => {
 
     const paid = await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [topUp.id], oneOffPaymentIds: [] } },
+      {
+        input: { budgetId, recurringPayments: await payingNext([topUp.id]), oneOffPaymentIds: [] }
+      },
       token
     );
     expect(byName(paid.data.markPaymentsPaid.budget.accounts)).toMatchObject({
@@ -724,7 +737,7 @@ describe('spending accounts', () => {
     expect(hotel.account).toBe(joint.id);
     const paid = await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [], oneOffPaymentIds: [hotel.id] } },
+      { input: { budgetId, recurringPayments: [], oneOffPaymentIds: [hotel.id] } },
       token
     );
     expect(byName(paid.data.markPaymentsPaid.budget.accounts)['Joint bills'].balance).toBe(1885);
@@ -1110,7 +1123,9 @@ describe('savings interest', () => {
 
     await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [topUp.id], oneOffPaymentIds: [] } },
+      {
+        input: { budgetId, recurringPayments: await payingNext([topUp.id]), oneOffPaymentIds: [] }
+      },
       token
     );
 
@@ -1165,7 +1180,13 @@ describe('savings interest', () => {
         paidMidway = true;
         const paid = await gql(
           PAID,
-          { input: { budgetId, recurringPaymentIds: [topUp.id], oneOffPaymentIds: [] } },
+          {
+            input: {
+              budgetId,
+              recurringPayments: await payingNext([topUp.id]),
+              oneOffPaymentIds: []
+            }
+          },
           token
         );
         expect(paid.errors).toBeUndefined();

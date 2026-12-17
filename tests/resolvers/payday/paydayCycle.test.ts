@@ -4,7 +4,8 @@ import {
   clearDatabase,
   errorCode,
   createUserWithBudget,
-  debtInterestFrom
+  debtInterestFrom,
+  payingNext
 } from '../../helpers';
 import mongoose from 'mongoose';
 import { nextOccurrence, ukDay } from '../../../utils/dates';
@@ -117,8 +118,12 @@ const createPayment = async (
 };
 
 // Pays recurring payments' next dates, as the dashboard does
-const markPaid = (token: string, budgetId: string, ids: string[]) =>
-  gql(PAID, { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } }, token);
+const markPaid = async (token: string, budgetId: string, ids: string[]) =>
+  gql(
+    PAID,
+    { input: { budgetId, recurringPayments: await payingNext(ids), oneOffPaymentIds: [] } },
+    token
+  );
 
 const markUnpaid = (token: string, budgetId: string, ids: string[]) =>
   gql(UNPAID, { input: { budgetId, recurringPaymentIds: ids } }, token);
@@ -739,7 +744,7 @@ describe('marking payments paid', () => {
       {
         input: {
           budgetId,
-          recurringPaymentIds: [],
+          recurringPayments: [],
           oneOffPaymentIds: [gift, refund]
         }
       },
@@ -767,7 +772,7 @@ describe('marking payments paid', () => {
       `mutation ($input: MarkPaymentsPaidInput!) {
         markPaymentsPaid(input: $input) { budget { id notes { body } } }
       }`,
-      { input: { budgetId, recurringPaymentIds: [], oneOffPaymentIds: [] } },
+      { input: { budgetId, recurringPayments: [], oneOffPaymentIds: [] } },
       token
     );
 
@@ -787,7 +792,7 @@ describe('marking payments paid', () => {
       {
         input: {
           budgetId: owner.budgetId,
-          recurringPaymentIds: [],
+          recurringPayments: [],
           oneOffPaymentIds: []
         }
       },

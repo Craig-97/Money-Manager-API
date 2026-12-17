@@ -5,13 +5,11 @@ import { boundedList, isoDay, objectId } from '../common';
 // in one form, so the same id written two ways is still the same payment.
 const paymentId = objectId.transform(id => id.toLowerCase());
 
-// Marking payments paid: each recurring one with the date being paid, or by id alone from an app
-// opened before it sent the date
+// Marking payments paid: each recurring one with the date being paid
 export const markPaid = z.looseObject({
-  recurringPaymentIds: boundedList(paymentId).nullish(),
-  recurringPayments: z
-    .array(z.looseObject({ recurringPaymentId: paymentId, nextDueDate: isoDay }))
-    .nullish(),
+  recurringPayments: boundedList(
+    z.looseObject({ recurringPaymentId: paymentId, nextDueDate: isoDay })
+  ).nullish(),
   oneOffPaymentIds: boundedList(paymentId)
 });
 

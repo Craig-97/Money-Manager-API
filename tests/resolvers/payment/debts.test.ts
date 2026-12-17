@@ -8,7 +8,8 @@ import {
   createUserWithBudget,
   GqlBody,
   Variables,
-  debtInterestFrom
+  debtInterestFrom,
+  payingNext
 } from '../../helpers';
 
 beforeAll(setupTestApp);
@@ -55,8 +56,12 @@ const makePayment = (token: string, budgetId: string, extra: Variables = {}) =>
 const created = (body: GqlBody) => body.data.createRecurringPayment.recurringPayment;
 const fieldOf = (body: GqlBody) => body.errors?.[0]?.extensions?.field;
 
-const markPaid = (token: string, budgetId: string, id: string) =>
-  gql(PAID, { input: { budgetId, recurringPaymentIds: [id], oneOffPaymentIds: [] } }, token);
+const markPaid = async (token: string, budgetId: string, id: string) =>
+  gql(
+    PAID,
+    { input: { budgetId, recurringPayments: await payingNext([id]), oneOffPaymentIds: [] } },
+    token
+  );
 const markUnpaid = (token: string, budgetId: string, id: string) =>
   gql(UNPAID, { input: { budgetId, recurringPaymentIds: [id] } }, token);
 const overpay = (token: string, budgetId: string, recurringPaymentId: string, amount: number) =>

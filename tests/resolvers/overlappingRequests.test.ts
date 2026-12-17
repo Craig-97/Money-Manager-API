@@ -7,7 +7,8 @@ import {
   gql,
   errorCode,
   createUserWithBudget,
-  waitFor
+  waitFor,
+  payingNext
 } from '../helpers';
 
 beforeAll(setupTestApp);
@@ -209,7 +210,7 @@ describe('undoing payments more than once', () => {
     const energy = await addPayment(token, budgetId);
     await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [energy], oneOffPaymentIds: [] } },
+      { input: { budgetId, recurringPayments: await payingNext([energy]), oneOffPaymentIds: [] } },
       token
     );
     expect((await balances(token)).bankBalance).toBe(850);
@@ -224,7 +225,7 @@ describe('undoing payments more than once', () => {
     const energy = await addPayment(token, budgetId);
     await gql(
       PAID,
-      { input: { budgetId, recurringPaymentIds: [energy], oneOffPaymentIds: [] } },
+      { input: { budgetId, recurringPayments: await payingNext([energy]), oneOffPaymentIds: [] } },
       token
     );
 
@@ -240,7 +241,9 @@ describe('undoing payments more than once', () => {
     await Promise.all([
       gql(
         PAID,
-        { input: { budgetId, recurringPaymentIds: [energy], oneOffPaymentIds: [] } },
+        {
+          input: { budgetId, recurringPayments: await payingNext([energy]), oneOffPaymentIds: [] }
+        },
         token
       ),
       gql(UNPAID, { input: { budgetId, recurringPaymentIds: [energy] } }, token)

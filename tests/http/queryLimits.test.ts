@@ -140,7 +140,11 @@ describe('query limits', () => {
     const cases: [string, Record<string, unknown>][] = [
       [
         'markPaymentsPaid(input: $input) { success }',
-        { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] }
+        {
+          budgetId,
+          recurringPayments: ids.map(id => ({ recurringPaymentId: id, nextDueDate: '2030-01-31' })),
+          oneOffPaymentIds: []
+        }
       ],
       [
         'markPaymentsUnpaid(input: $input) { success }',

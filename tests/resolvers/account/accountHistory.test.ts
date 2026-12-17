@@ -8,7 +8,8 @@ import {
   clearDatabase,
   gql,
   errorCode,
-  createUserWithBudget
+  createUserWithBudget,
+  payingNext
 } from '../../helpers';
 
 beforeAll(setupTestApp);
@@ -83,8 +84,12 @@ const addPayment = async (token: string, budgetId: string, extra: Record<string,
     )
   ).data.createRecurringPayment.recurringPayment.id as string;
 
-const pay = (token: string, budgetId: string, ids: string[]) =>
-  gql(PAID, { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } }, token);
+const pay = async (token: string, budgetId: string, ids: string[]) =>
+  gql(
+    PAID,
+    { input: { budgetId, recurringPayments: await payingNext(ids), oneOffPaymentIds: [] } },
+    token
+  );
 
 describe('account history', () => {
   it('starts with the balance each account was added with', async () => {

@@ -70,7 +70,7 @@ describe('budgets', () => {
     expect(errorCode(payday)).toBe('FORBIDDEN');
     const paid = await asOther(
       `mutation ($input: MarkPaymentsPaidInput!) { markPaymentsPaid(input: $input) { success } }`,
-      { input: { budgetId: owner.budgetId, recurringPaymentIds: [], oneOffPaymentIds: [] } }
+      { input: { budgetId: owner.budgetId, recurringPayments: [], oneOffPaymentIds: [] } }
     );
     expect(errorCode(paid)).toBe('FORBIDDEN');
     const unpaid = await asOther(
