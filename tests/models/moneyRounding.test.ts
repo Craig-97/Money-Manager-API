@@ -59,7 +59,7 @@ describe('money fields are saved as whole pence', () => {
     expect((await stored(Account, account._id)).balance).toBe(5.3);
   });
 
-  it('rounds payments, debts and income, and leaves a missing starting balance as null', async () => {
+  it('rounds payments, debts and income, and leaves a cleared starting balance as null', async () => {
     const payment = await RecurringPayment.create({
       name: 'Card',
       category: 'FINANCES',
@@ -68,11 +68,16 @@ describe('money fields are saved as whole pence', () => {
       firstPaymentDate: new Date('2026-12-20'),
       budget,
       amount: 10 + STRAY,
-      debt: { balance: 200 + STRAY, startingBalance: null, apr: 20, accrued: 0.0001 }
+      debt: { balance: 200 + STRAY, startingBalance: 250 + STRAY, apr: 20, accrued: 0.0001 }
     });
     const raw = await stored(RecurringPayment, payment._id);
     expect(raw.amount).toBe(10.3);
-    expect(raw.debt).toMatchObject({ balance: 200.3, startingBalance: null, accrued: 0.0001 });
+    expect(raw.debt).toMatchObject({ balance: 200.3, startingBalance: 250.3, accrued: 0.0001 });
+    await RecurringPayment.updateMany(
+      { _id: payment._id },
+      { $set: { 'debt.startingBalance': null } }
+    );
+    expect((await stored(RecurringPayment, payment._id)).debt.startingBalance).toBeNull();
 
     const oneOff = await OneOffPayment.create({
       name: 'Gift',
