@@ -80,10 +80,16 @@ describe('tracking a payment as a debt', () => {
     expect(Number(debt.balanceUpdatedAt)).toBeGreaterThan(Date.now() - 60_000);
   });
 
-  it('leaves the starting balance empty when it is not given', async () => {
+  it('starts from the balance when the starting balance is not given', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const body = await makePayment(token, budgetId, { debt: card });
-    expect(created(body).debt.startingBalance).toBeNull();
+    expect(created(body).debt.startingBalance).toBe(1200);
+  });
+
+  it('starts from the balance when the starting balance is null', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const body = await makePayment(token, budgetId, { debt: { ...card, startingBalance: null } });
+    expect(created(body).debt.startingBalance).toBe(1200);
   });
 
   it('is not a debt unless asked', async () => {
@@ -200,6 +206,45 @@ describe('updating a debt', () => {
 
     expect(errorCode(body)).toBe('BAD_USER_INPUT');
     expect(fieldOf(body)).toBe('debt');
+  });
+});
+
+describe('a debt with no starting balance, from before it was set on creation', () => {
+  const legacy = async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    await mongoose
+      .model('RecurringPayment')
+      .updateOne({ _id: payment.id }, { $set: { 'debt.startingBalance': null } });
+    return { token, budgetId, id: payment.id as string };
+  };
+
+  it('keeps what it owed as its starting point after an overpayment', async () => {
+    const { token, budgetId, id } = await legacy();
+    const body = await overpay(token, budgetId, id, 50);
+    expect(budgetOf(body, 'logDebtOverpayment').recurringPayments[0].debt).toMatchObject({
+      balance: 1150,
+      startingBalance: 1200
+    });
+  });
+
+  it('keeps what it owed as its starting point after a payment', async () => {
+    const { token, budgetId, id } = await legacy();
+    const body = await markPaid(token, budgetId, id);
+    expect(budgetOf(body, 'markPaymentsPaid').recurringPayments[0].debt.startingBalance).toBe(1200);
+  });
+
+  it('keeps what it owed as its starting point when a new balance is typed in', async () => {
+    const { token, id } = await legacy();
+    const body = await gql(
+      UPDATE,
+      { id, input: { debt: { ...card, balance: 1150, startingBalance: null } } },
+      token
+    );
+    expect(body.data.updateRecurringPayment.recurringPayment.debt).toMatchObject({
+      balance: 1150,
+      startingBalance: 1200
+    });
   });
 });
 
