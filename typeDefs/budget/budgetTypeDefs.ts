@@ -156,6 +156,13 @@ export const budgetTypeDefs = `
   type BudgetResponse {
     budget: Budget
     success: Boolean!
+    """
+    The recurring payments the request named, as they are now, for the app to update just those.
+    Empty for mutations that don't name payments.
+    """
+    changedRecurringPayments: [RecurringPayment!]!
+    """The one-off payments the request named, as they are now; empty unless the request named some"""
+    changedOneOffPayments: [OneOffPayment!]!
   }
 
   type LogDebtOverpaymentResponse {
@@ -163,6 +170,11 @@ export const budgetTypeDefs = `
     success: Boolean!
     """The record of the overpayment just made, which undoDebtOverpayment takes back"""
     recordId: ID
+    """
+    The recurring payments the request named, as they are now, for the app to update just those.
+    Empty for mutations that don't name payments.
+    """
+    changedRecurringPayments: [RecurringPayment!]!
   }
 
   type Mutation {
