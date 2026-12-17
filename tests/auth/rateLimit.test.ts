@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as mailer from '../../utils/email/mailer';
 import {
   setupTestApp,
@@ -120,6 +121,25 @@ describe('login attempts', () => {
     }
 
     expect((await attempt(LOGIN, { email, password: 'wrong' })).status).toBe(429);
+  });
+
+  it('refuses a login sent as the hash of one sent before, which the limit could not read', async () => {
+    const { email, password } = await createUserWithBudget({ withBudget: false });
+    const extensions = {
+      persistedQuery: { version: 1, sha256Hash: createHash('sha256').update(LOGIN).digest('hex') }
+    };
+    const send = (body: object) =>
+      agent().post('/graphql').set('Content-Type', 'application/json').send(body);
+
+    // The text with its hash, as a client registers one, then the hash alone past the limit
+    await send({ query: LOGIN, variables: { email, password: 'wrong' }, extensions });
+    for (let i = 0; i < 10; i++) {
+      await send({ variables: { email, password: 'wrong' }, extensions });
+    }
+
+    const res = await send({ variables: { email, password }, extensions });
+    expect(res.body.data?.login).toBeUndefined();
+    expect(errorCode(res.body)).toBe('PERSISTED_QUERY_NOT_SUPPORTED');
   });
 
   it('counts a login written with the values inline', async () => {

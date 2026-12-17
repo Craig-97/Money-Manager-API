@@ -65,6 +65,10 @@ export const createApp = async () => {
     schema,
     formatError,
     validationRules: [queryLimits],
+    // Off, so every operation arrives as its text: the rate limits read that text to count sign-ins
+    // and resets, and an operation sent as a hash of one sent earlier would get round them. The app
+    // doesn't send hashes
+    persistedQueries: false,
     plugins: [ApolloServerPluginDrainHttpServer({ httpServer })]
   });
 
