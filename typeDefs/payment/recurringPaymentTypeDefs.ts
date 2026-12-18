@@ -217,6 +217,17 @@ export const recurringPaymentTypeDefs = `
     success: Boolean!
   }
 
+  type DeleteRecurringPaymentsResponse {
+    success: Boolean!
+    deletedCount: Int!
+    ids: [ID!]!
+    """
+    The notes that were about the deleted payments, as they are now: no longer linked, and one that
+    followed its payment's dates keeps the next one
+    """
+    changedNotes: [Note!]!
+  }
+
   type Query {
     """One of the signed-in user's recurring payments, e.g. to read a debt's history"""
     recurringPayment(id: ID!): RecurringPayment
@@ -225,6 +236,6 @@ export const recurringPaymentTypeDefs = `
   type Mutation {
     createRecurringPayment(input: CreateRecurringPaymentInput!): RecurringPaymentResponse!
     updateRecurringPayment(id: ID!, input: UpdateRecurringPaymentInput!): RecurringPaymentResponse!
-    batchDeleteRecurringPayments(ids: [ID!]!): DeleteResponse!
+    batchDeleteRecurringPayments(ids: [ID!]!): DeleteRecurringPaymentsResponse!
   }
 `;

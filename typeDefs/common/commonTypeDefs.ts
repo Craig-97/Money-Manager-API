@@ -10,7 +10,7 @@ export const commonTypeDefs = `
     success: Boolean!
   }
 
-  """Every delete answers the same way, whether it removed one record or several"""
+  """What a delete answers, whether it removed one record or several"""
   type DeleteResponse {
     success: Boolean!
     deletedCount: Int!

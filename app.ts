@@ -69,6 +69,8 @@ export const createApp = async () => {
     // and resets, and an operation sent as a hash of one sent earlier would get round them. The app
     // doesn't send hashes
     persistedQueries: false,
+    // No "Did you mean ...?" in production, which would name parts of the schema introspection hides
+    validationOptions: { hideSuggestions: process.env.NODE_ENV === 'production' },
     plugins: [ApolloServerPluginDrainHttpServer({ httpServer })]
   });
 
