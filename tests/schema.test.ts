@@ -42,7 +42,7 @@ describe('schema', () => {
       fields(type)[field].args.find(arg => arg.name === name)?.description;
 
     expect(fields('Budget').nonWorkingDay.description).toMatch(/weekend or bank holiday/);
-    expect(fields('Mutation').markPaymentsUnpaid.description).toMatch(/Undoes the latest pay/);
+    expect(fields('Mutation').markPaymentsUnpaid.description).toMatch(/Undoes the pay or skip given/);
     expect(fields('Account').history.description).toMatch(/newest first/);
     expect(argument('Account', 'history', 'limit')).toMatch(/up to 200; 50 by default/);
     expect(argument('RecurringPayment', 'history', 'year')).toMatch(/one year/);

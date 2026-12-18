@@ -6,6 +6,7 @@ import { accountName, newAccount } from '../account';
 import { boundedList, isoDay, money, objectId, paymentIds } from '../common';
 import { newOneOff, newRecurring } from '../payment';
 import { paydayInput } from '../payday';
+import { paymentOnDate } from './paymentStatusInputs';
 
 // Loose, so fields without rules here (the user, the payment ids) come through parsing untouched
 
@@ -43,8 +44,8 @@ export const paydayCycle = z.looseObject({
 // with a month to spare.
 export const SKIP_UNTIL_MAX_DAYS = 2 * 366 + 31;
 
-export const skipRecurring = paymentIds.extend({
-  recurringPaymentIds: boundedList(objectId),
+export const skipRecurring = z.looseObject({
+  recurringPayments: boundedList(paymentOnDate),
   until: isoDay
     .refine(
       until => fromIsoDay(until) <= addDays(ukDay(), SKIP_UNTIL_MAX_DAYS),

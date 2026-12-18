@@ -84,10 +84,21 @@ export const budgetTypeDefs = `
     oneOffPaymentIds: [ID!]!
   }
 
+  """A recurring payment, and the pay or skip being undone"""
+  input UndoRecurringPaymentInput {
+    recurringPaymentId: ID!
+    """
+    The record being undone: the payment's latest pay or skip this cycle as the app last read it
+    (the last of thisCycle). Once it's been undone, nothing changes, so sending it again is safe.
+    If a later pay or skip has been made since, it's refused with PAYMENT_DATE_CHANGED.
+    """
+    recordId: ID!
+  }
+
   input MarkPaymentsUnpaidInput {
     budgetId: ID!
-    """Each has its latest pay or skip this cycle undone"""
-    recurringPaymentIds: [ID!]!
+    """Each has the pay or skip given undone, if it hasn't been already"""
+    recurringPayments: [UndoRecurringPaymentInput!]!
     """Paid this cycle, made unpaid again"""
     oneOffPaymentIds: [ID!]
   }
@@ -98,9 +109,20 @@ export const budgetTypeDefs = `
     recordId: ID!
   }
 
+  """A recurring payment to skip, and the date the skip starts from"""
+  input SkipRecurringPaymentInput {
+    recurringPaymentId: ID!
+    """
+    The date the skip starts from, as YYYY-MM-DD: the payment's nextDueDate as the app last read
+    it. Once that date has been paid or skipped, nothing changes, so sending it again is safe. A
+    later date than the next one is refused with PAYMENT_DATE_CHANGED.
+    """
+    nextDueDate: String!
+  }
+
   input SkipRecurringPaymentsInput {
     budgetId: ID!
-    recurringPaymentIds: [ID!]!
+    recurringPayments: [SkipRecurringPaymentInput!]!
     """
     Skips every date before this day (YYYY-MM-DD), usually the next payday. Without it, only the
     next date is skipped.
@@ -182,13 +204,13 @@ export const budgetTypeDefs = `
     """
     markPaymentsPaid(input: MarkPaymentsPaidInput!): BudgetResponse!
     """
-    Undoes the latest pay or skip this cycle on each recurring payment, bringing its dates back,
-    and makes paid one-offs unpaid. Whatever paying did to the bank balance and debts is put back.
+    Undoes the pay or skip given on each recurring payment (its latest this cycle), bringing its
+    dates back, and makes paid one-offs unpaid. Whatever paying did to the bank balance and debts is put back.
     """
     markPaymentsUnpaid(input: MarkPaymentsUnpaidInput!): BudgetResponse!
     """
-    Leaves recurring payments' dates unpaid without touching the balance: the next one, or
-    every one before until
+    Leaves recurring payments' dates unpaid without touching the balance: the date given, or
+    every one from it before until
     """
     skipRecurringPayments(input: SkipRecurringPaymentsInput!): BudgetResponse!
     """Pays extra off a debt: it comes off the debt's balance and off the bank balance"""

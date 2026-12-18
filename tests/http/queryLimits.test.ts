@@ -108,9 +108,19 @@ describe('query limits', () => {
       ],
       [
         'markPaymentsUnpaid(input: $input) { success }',
-        { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] }
+        {
+          budgetId,
+          recurringPayments: ids.map(id => ({ recurringPaymentId: id, recordId: id })),
+          oneOffPaymentIds: []
+        }
       ],
-      ['skipRecurringPayments(input: $input) { success }', { budgetId, recurringPaymentIds: ids }]
+      [
+        'skipRecurringPayments(input: $input) { success }',
+        {
+          budgetId,
+          recurringPayments: ids.map(id => ({ recurringPaymentId: id, nextDueDate: '2030-01-31' }))
+        }
+      ]
     ];
     const types = [
       'MarkPaymentsPaidInput',

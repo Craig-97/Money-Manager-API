@@ -200,14 +200,29 @@ describe('ids', () => {
     [
       'markPaymentsUnpaid',
       'MarkPaymentsUnpaidInput',
-      budgetId => ({ budgetId, recurringPaymentIds: [NOT_AN_ID] }),
-      'recurringPaymentIds.0'
+      budgetId => ({
+        budgetId,
+        recurringPayments: [{ recurringPaymentId: NOT_AN_ID, recordId: NOT_AN_ID }]
+      }),
+      'recurringPayments.0.recurringPaymentId'
+    ],
+    [
+      'markPaymentsUnpaid',
+      'MarkPaymentsUnpaidInput',
+      budgetId => ({
+        budgetId,
+        recurringPayments: [{ recurringPaymentId: budgetId, recordId: NOT_AN_ID }]
+      }),
+      'recurringPayments.0.recordId'
     ],
     [
       'skipRecurringPayments',
       'SkipRecurringPaymentsInput',
-      budgetId => ({ budgetId, recurringPaymentIds: [NOT_AN_ID] }),
-      'recurringPaymentIds.0'
+      budgetId => ({
+        budgetId,
+        recurringPayments: [{ recurringPaymentId: NOT_AN_ID, nextDueDate: '2030-01-31' }]
+      }),
+      'recurringPayments.0.recurringPaymentId'
     ],
     [
       'logDebtOverpayment',

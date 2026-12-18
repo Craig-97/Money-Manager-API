@@ -8,7 +8,8 @@ import {
   errorCode,
   createUserWithBudget,
   waitFor,
-  payingNext
+  payingNext,
+  undoingLatest
 } from '../helpers';
 
 beforeAll(setupTestApp);
@@ -145,7 +146,7 @@ describe('undoing payments more than once', () => {
     );
     expect((await balances(token)).bankBalance).toBe(850);
 
-    const input = { budgetId, recurringPaymentIds: [energy] };
+    const input = { budgetId, recurringPayments: await undoingLatest([energy]) };
     await Promise.all([gql(UNPAID, { input }, token), gql(UNPAID, { input }, token)]);
     expect((await balances(token)).bankBalance).toBe(1000);
   });
@@ -159,27 +160,35 @@ describe('undoing payments more than once', () => {
       token
     );
 
-    const input = { budgetId, recurringPaymentIds: [energy] };
+    const input = { budgetId, recurringPayments: await undoingLatest([energy]) };
     await gql(UNPAID, { input }, token);
     await gql(UNPAID, { input }, token);
     expect((await balances(token)).bankBalance).toBe(1000);
   });
 
-  it('does not let a payment and its undo at the same moment leave the balance off', async () => {
+  it('does not let a payment and an undo at the same moment both happen', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const energy = await addPayment(token, budgetId);
-    await Promise.all([
+    const payNext = async () =>
       gql(
         PAID,
         {
           input: { budgetId, recurringPayments: await payingNext([energy]), oneOffPaymentIds: [] }
         },
         token
-      ),
-      gql(UNPAID, { input: { budgetId, recurringPaymentIds: [energy] } }, token)
+      );
+    await payNext();
+    // Two screens that both saw January paid: one pays February, the other undoes January
+    const february = await payingNext([energy]);
+    const january = await undoingLatest([energy]);
+    const bodies = await Promise.all([
+      gql(PAID, { input: { budgetId, recurringPayments: february, oneOffPaymentIds: [] } }, token),
+      gql(UNPAID, { input: { budgetId, recurringPayments: january } }, token)
     ]);
-    // Either order ends with it paid once or not at all, never a balance that fits neither
-    expect([850, 1000]).toContain((await balances(token)).bankBalance);
+    // Whichever goes first, the other finds the dates changed under it: February paid on top of
+    // January (700), or January undone (1000), never one undone and the other paid
+    expect(bodies.filter(body => errorCode(body) === 'PAYMENT_DATE_CHANGED')).toHaveLength(1);
+    expect([700, 1000]).toContain((await balances(token)).bankBalance);
   });
 });
 

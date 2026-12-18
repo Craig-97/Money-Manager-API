@@ -6,7 +6,8 @@ import {
   gql,
   errorCode,
   createUserWithBudget,
-  payingNext
+  payingNext,
+  undoingLatest
 } from '../../helpers';
 import { gqlWithPaydaysOn } from '../../helpers/today';
 
@@ -106,8 +107,12 @@ const pay = async (token: string, budgetId: string, ids: string[], oneOffs: stri
     { input: { budgetId, recurringPayments: await payingNext(ids), oneOffPaymentIds: oneOffs } },
     token
   );
-const unpay = (token: string, budgetId: string, ids: string[], oneOffs: string[] = []) =>
-  gql(UNPAID, { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: oneOffs } }, token);
+const unpay = async (token: string, budgetId: string, ids: string[], oneOffs: string[] = []) =>
+  gql(
+    UNPAID,
+    { input: { budgetId, recurringPayments: await undoingLatest(ids), oneOffPaymentIds: oneOffs } },
+    token
+  );
 
 const setBalance = (token: string, id: string, balance: number) =>
   gql(UPDATE, { id, input: { balance } }, token);

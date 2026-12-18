@@ -75,12 +75,12 @@ describe('budgets', () => {
     expect(errorCode(paid)).toBe('FORBIDDEN');
     const unpaid = await asOther(
       `mutation ($input: MarkPaymentsUnpaidInput!) { markPaymentsUnpaid(input: $input) { success } }`,
-      { input: { budgetId: owner.budgetId, recurringPaymentIds: [] } }
+      { input: { budgetId: owner.budgetId, recurringPayments: [] } }
     );
     expect(errorCode(unpaid)).toBe('FORBIDDEN');
     const skipped = await asOther(
       `mutation ($input: SkipRecurringPaymentsInput!) { skipRecurringPayments(input: $input) { success } }`,
-      { input: { budgetId: owner.budgetId, recurringPaymentIds: [] } }
+      { input: { budgetId: owner.budgetId, recurringPayments: [] } }
     );
     expect(errorCode(skipped)).toBe('FORBIDDEN');
   });

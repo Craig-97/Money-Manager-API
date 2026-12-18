@@ -37,9 +37,15 @@ export interface MarkPaymentsPaidInput {
   oneOffPaymentIds: string[];
 }
 
+// A recurring payment and the pay or skip record being undone
+export interface UndoRecurringPaymentInput {
+  recurringPaymentId: string;
+  recordId: string;
+}
+
 export interface MarkPaymentsUnpaidInput {
   budgetId: string;
-  recurringPaymentIds: string[];
+  recurringPayments: UndoRecurringPaymentInput[];
   oneOffPaymentIds?: string[] | null;
 }
 
@@ -50,7 +56,8 @@ export interface UndoDebtOverpaymentInput {
 
 export interface SkipRecurringPaymentsInput {
   budgetId: string;
-  recurringPaymentIds: string[];
+  // Each with the scheduled date the skip starts from, as for paying
+  recurringPayments: PayRecurringPaymentInput[];
   until?: string | null;
 }
 
