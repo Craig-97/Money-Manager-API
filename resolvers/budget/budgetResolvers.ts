@@ -588,14 +588,14 @@ const datesSent = (recurringPayments: readonly PayRecurringPaymentInput[] | null
 };
 
 /*
- * Whether the date the app sent is still the payment's next one to pay or skip. Not once it has
+ * The payment's next date, if it's still the one the app sent to pay or skip. Null once it has
  * ended, or once that date has been paid or skipped, perhaps by this same request sent before. A
  * later date than the next one means the app's out of date and the earlier one isn't dealt with.
  */
-const stillNext = (next: Date | null | undefined, sent: Date): next is Date => {
-  if (!next || next > sent) return false;
+const stillNext = (next: Date | null | undefined, sent: Date | undefined): Date | null => {
+  if (!sent || !next || next > sent) return null;
   if (next < sent) throw PAYMENT_DATE_CHANGED();
-  return true;
+  return next;
 };
 
 // Paying payments from the dashboard, as the bank balance sees it. A recurring payment has the
@@ -616,9 +616,8 @@ const markPaymentsPaid = async (
     budgetId,
     [...dates.keys()],
     async (payment, writes) => {
-      const next = payment.nextDueDate;
-      const sent = dates.get(payment.id);
-      if (!sent || !stillNext(next, sent)) return null;
+      const next = stillNext(payment.nextDueDate, dates.get(payment.id));
+      if (!next) return null;
       // A debt has the interest up to its date added, even when it's marked paid late, then the
       // payment taken off
       const { paid, ...debt } = payment.debt ? payDebtOn(payment, [next]) : {};
@@ -653,8 +652,9 @@ const markPaymentsPaid = async (
 
 // Undoes the pay or skip the app names on each recurring payment, its latest this cycle, bringing
 // its dates back, and makes paid one-offs unpaid. Naming it means sending the undo again changes
-// nothing, and an app that missed a later pay or skip can't undo that one instead. The record goes, and whatever paying did to the bank balance and a
-// debt is put back exactly, even if the payment has changed since.
+// nothing, and an app that missed a later pay or skip can't undo that one instead. The record
+// goes, and whatever paying did to the bank balance and a debt is put back exactly, even if the
+// payment has changed since.
 const markPaymentsUnpaid = async (
   _: unknown,
   { input }: { input: MarkPaymentsUnpaidInput },
@@ -739,9 +739,8 @@ const skipRecurringPayments = async (
   const moves = until ? await movesOf(budgetId) : null;
 
   return changeRecurringPayments(budgetId, [...dates.keys()], async (payment, writes) => {
-    const next = payment.nextDueDate;
-    const sent = dates.get(payment.id);
-    if (!sent || !stillNext(next, sent)) return null;
+    const next = stillNext(payment.nextDueDate, dates.get(payment.id));
+    if (!next) return null;
     const skipping =
       until && moves
         ? datesOutBefore(payment, {

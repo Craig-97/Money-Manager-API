@@ -205,7 +205,8 @@ export const budgetTypeDefs = `
     markPaymentsPaid(input: MarkPaymentsPaidInput!): BudgetResponse!
     """
     Undoes the pay or skip given on each recurring payment (its latest this cycle), bringing its
-    dates back, and makes paid one-offs unpaid. Whatever paying did to the bank balance and debts is put back.
+    dates back, and makes paid one-offs unpaid. Whatever paying did to the bank balance and debts
+    is put back.
     """
     markPaymentsUnpaid(input: MarkPaymentsUnpaidInput!): BudgetResponse!
     """
