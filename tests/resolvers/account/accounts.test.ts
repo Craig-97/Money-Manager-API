@@ -5,7 +5,8 @@ import {
   clearDatabase,
   errorCode,
   createUserWithBudget,
-  payingNext
+  payingNext,
+  undoingLatest
 } from '../../helpers';
 
 import { gqlWithPaydaysOn as gql } from '../../helpers/today';
@@ -292,7 +293,7 @@ describe('paying into savings', () => {
 
     const undone = await gql(
       UNPAID,
-      { input: { budgetId, recurringPaymentIds: [topUp.id] } },
+      { input: { budgetId, recurringPayments: await undoingLatest([topUp.id]) } },
       token
     );
     expect(byName(undone.data.markPaymentsUnpaid.budget.accounts)).toMatchObject({
@@ -492,7 +493,7 @@ describe('spending accounts', () => {
     expect(moved.errors).toBeUndefined();
     const undone = await gql(
       UNPAID,
-      { input: { budgetId, recurringPaymentIds: [energy.id] } },
+      { input: { budgetId, recurringPayments: await undoingLatest([energy.id]) } },
       token
     );
     expect(byName(undone.data.markPaymentsUnpaid.budget.accounts)).toMatchObject({
@@ -743,7 +744,7 @@ describe('spending accounts', () => {
     expect(byName(paid.data.markPaymentsPaid.budget.accounts)['Joint bills'].balance).toBe(1885);
     const undone = await gql(
       UNPAID,
-      { input: { budgetId, recurringPaymentIds: [], oneOffPaymentIds: [hotel.id] } },
+      { input: { budgetId, recurringPayments: [], oneOffPaymentIds: [hotel.id] } },
       token
     );
     expect(byName(undone.data.markPaymentsUnpaid.budget.accounts)['Joint bills'].balance).toBe(

@@ -5,7 +5,9 @@ import {
   errorCode,
   createUserWithBudget,
   debtInterestFrom,
-  payingNext
+  payingNext,
+  skippingNext,
+  undoingLatest
 } from '../../helpers';
 import mongoose from 'mongoose';
 import { nextOccurrence, ukDay } from '../../../utils/dates';
@@ -121,11 +123,11 @@ const markPaid = async (token: string, budgetId: string, ids: string[]) =>
     token
   );
 
-const markUnpaid = (token: string, budgetId: string, ids: string[]) =>
-  gql(UNPAID, { input: { budgetId, recurringPaymentIds: ids } }, token);
+const markUnpaid = async (token: string, budgetId: string, ids: string[]) =>
+  gql(UNPAID, { input: { budgetId, recurringPayments: await undoingLatest(ids) } }, token);
 
-const skip = (token: string, budgetId: string, ids: string[], until?: string) =>
-  gql(SKIP, { input: { budgetId, recurringPaymentIds: ids, until } }, token);
+const skip = async (token: string, budgetId: string, ids: string[], until?: string) =>
+  gql(SKIP, { input: { budgetId, recurringPayments: await skippingNext(ids), until } }, token);
 
 // Starts a cycle, saying the left-over payments listed didn't go out, so they move on as skipped
 const startCycle = (token: string, budgetId: string, payday: string, skippedIds: string[]) =>
@@ -888,13 +890,19 @@ describe('skipRecurringPayments', () => {
     });
   });
 
-  it('skips every date before until at once, and brings them back together', async () => {
+  it('skips every date before until at once, once however often it is sent, and brings them back together', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const cleaner = await createPayment(token, budgetId, 'Cleaner', '2030-01-07', {
       frequency: 'WEEKLY'
     });
 
-    const body = await skip(token, budgetId, [cleaner.id], '2030-01-31');
+    const input = {
+      budgetId,
+      recurringPayments: await skippingNext([cleaner.id]),
+      until: '2030-01-31'
+    };
+    await gql(SKIP, { input }, token);
+    const body = await gql(SKIP, { input }, token);
 
     expect(body.data.skipRecurringPayments.budget.recurringPayments[0]).toMatchObject({
       nextDueDate: '2030-02-04',
@@ -994,7 +1002,7 @@ describe('skipRecurringPayments', () => {
   it('requires authentication', async () => {
     const { budgetId } = await createUserWithBudget();
     const body = await gql(SKIP, {
-      input: { budgetId, recurringPaymentIds: [] }
+      input: { budgetId, recurringPayments: [] }
     });
     expect(errorCode(body)).toBe('UNAUTHENTICATED');
   });

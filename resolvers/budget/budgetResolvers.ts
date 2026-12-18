@@ -25,6 +25,7 @@ import type {
   CreateBudgetInput,
   UpdateBudgetInput,
   MarkPaymentsPaidInput,
+  PayRecurringPaymentInput,
   MarkPaymentsUnpaidInput,
   SkipRecurringPaymentsInput,
   StartPaydayCycleInput,
@@ -91,7 +92,7 @@ import {
 import { recordOpeningBalance } from '../account/accountRecordResolvers';
 import {
   checkLatestDebtChange,
-  latestOpenRecords,
+  openCycleRecords,
   recordBalanceSet,
   snapshotOf,
   withThisCycle
@@ -577,13 +578,24 @@ const payOneOff = async (
   writes.save(payment);
 };
 
-/* The recurring payments to pay, each once, with the date the app is paying */
-const datesToPay = ({ recurringPayments }: Pick<MarkPaymentsPaidInput, 'recurringPayments'>) => {
+/* The recurring payments to pay or skip, each once, with the date the app is paying or skipping */
+const datesSent = (recurringPayments: readonly PayRecurringPaymentInput[] | null | undefined) => {
   const dates = new Map<string, Date>();
   for (const { recurringPaymentId, nextDueDate } of recurringPayments ?? []) {
     if (!dates.has(recurringPaymentId)) dates.set(recurringPaymentId, fromIsoDay(nextDueDate));
   }
   return dates;
+};
+
+/*
+ * The payment's next date, if it's still the one the app sent to pay or skip. Null once it has
+ * ended, or once that date has been paid or skipped, perhaps by this same request sent before. A
+ * later date than the next one means the app's out of date and the earlier one isn't dealt with.
+ */
+const stillNext = (next: Date | null | undefined, sent: Date | undefined): Date | null => {
+  if (!sent || !next || next > sent) return null;
+  if (next < sent) throw PAYMENT_DATE_CHANGED();
+  return next;
 };
 
 // Paying payments from the dashboard, as the bank balance sees it. A recurring payment has the
@@ -596,22 +608,16 @@ const markPaymentsPaid = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, oneOffPaymentIds, ...recurring } = parseInput(markPaid, input);
+  const { budgetId, oneOffPaymentIds, recurringPayments } = parseInput(markPaid, input);
   await checkBudgetAccess(budgetId, req);
-  const dates = datesToPay(recurring);
+  const dates = datesSent(recurringPayments);
 
   return changeRecurringPayments(
     budgetId,
     [...dates.keys()],
     async (payment, writes) => {
-      const next = payment.nextDueDate;
-      // Nothing to pay once it has ended
+      const next = stillNext(payment.nextDueDate, dates.get(payment.id));
       if (!next) return null;
-      const date = dates.get(payment.id) ?? next;
-      // Already paid or skipped, perhaps by this same request sent before
-      if (next > date) return null;
-      // A later date than the next one: the app's out of date, and the earlier one isn't paid
-      if (next < date) throw PAYMENT_DATE_CHANGED();
       // A debt has the interest up to its date added, even when it's marked paid late, then the
       // payment taken off
       const { paid, ...debt } = payment.debt ? payDebtOn(payment, [next]) : {};
@@ -644,29 +650,40 @@ const markPaymentsPaid = async (
   );
 };
 
-// Undoes the latest pay or skip this cycle on each recurring payment, bringing its dates back, and
-// makes paid one-offs unpaid. The record goes, and whatever paying did to the bank balance and a
-// debt is put back exactly, even if the payment has changed since.
+// Undoes the pay or skip the app names on each recurring payment, its latest this cycle, bringing
+// its dates back, and makes paid one-offs unpaid. Naming it means sending the undo again changes
+// nothing, and an app that missed a later pay or skip can't undo that one instead. The record
+// goes, and whatever paying did to the bank balance and a debt is put back exactly, even if the
+// payment has changed since.
 const markPaymentsUnpaid = async (
   _: unknown,
   { input }: { input: MarkPaymentsUnpaidInput },
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recurringPaymentIds, oneOffPaymentIds } = parseInput(markUnpaid, input);
+  const { budgetId, recurringPayments, oneOffPaymentIds } = parseInput(markUnpaid, input);
   await checkBudgetAccess(budgetId, req);
+  // The record to undo on each payment, each payment once
+  const toUndo = new Map<string, string>();
+  for (const { recurringPaymentId, recordId } of recurringPayments) {
+    if (!toUndo.has(recurringPaymentId)) toUndo.set(recurringPaymentId, recordId);
+  }
 
   return changeRecurringPayments(
     budgetId,
-    // Each once: the same id twice would undo two pays
-    [...new Set(recurringPaymentIds)],
+    [...toUndo.keys()],
     async (payment, writes) => {
-      // The latest open pay or skip of each payment, read once for all of them
-      const latestOf = await writes.once('latest', () =>
-        latestOpenRecords(recurringPaymentIds, writes.session)
+      // The open pays and skips of each payment, newest first, read once for all of them
+      const openOf = await writes.once('open', () =>
+        openCycleRecords([...toUndo.keys()], writes.session)
       );
-      const latest = latestOf.get(payment.id);
-      if (!latest) return null;
+      const open = openOf.get(payment.id) ?? [];
+      const latest = open[0];
+      const recordId = toUndo.get(payment.id);
+      // Already undone, perhaps by this same request sent before, or closed by payday
+      if (!latest || !open.some(record => record.id === recordId)) return null;
+      // A later pay or skip since the app read it: undoing that instead isn't what was asked
+      if (latest.id !== recordId) throw PAYMENT_DATE_CHANGED();
       if (payment.debt && latest.debt) await checkLatestDebtChange(latest, writes.session);
       writes.remove(latest);
       payment.nextDueDate = latest.dates[0];
@@ -715,15 +732,16 @@ const skipRecurringPayments = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recurringPaymentIds, until } = parseInput(skipRecurring, input);
+  const { budgetId, recurringPayments, until } = parseInput(skipRecurring, input);
   await checkBudgetAccess(budgetId, req);
+  const dates = datesSent(recurringPayments);
   // Skipping the rest of a cycle takes the dates that go out before payday
   const moves = until ? await movesOf(budgetId) : null;
 
-  return changeRecurringPayments(budgetId, recurringPaymentIds, async (payment, writes) => {
-    const next = payment.nextDueDate;
+  return changeRecurringPayments(budgetId, [...dates.keys()], async (payment, writes) => {
+    const next = stillNext(payment.nextDueDate, dates.get(payment.id));
     if (!next) return null;
-    const dates =
+    const skipping =
       until && moves
         ? datesOutBefore(payment, {
             from: next,
@@ -731,7 +749,7 @@ const skipRecurringPayments = async (
             move: moveOf(payment, moves)
           })
         : [next];
-    return (await handle(payment, PaymentRecordKind.SKIPPED, dates, writes)) ? 0 : null;
+    return (await handle(payment, PaymentRecordKind.SKIPPED, skipping, writes)) ? 0 : null;
   });
 };
 

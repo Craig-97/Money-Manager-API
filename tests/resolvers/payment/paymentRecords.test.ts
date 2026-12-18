@@ -8,7 +8,9 @@ import {
   GqlBody,
   Variables,
   debtInterestFrom,
-  payingNext
+  payingNext,
+  skippingNext,
+  undoingLatest
 } from '../../helpers';
 
 import { gqlWithPaydaysOn as gql } from '../../helpers/today';
@@ -93,12 +95,23 @@ const pay = async (
     },
     token
   );
-const unpay = (
+const unpay = async (
   token: string,
   budgetId: string,
   recurringPaymentIds: string[],
   oneOffPaymentIds?: string[]
-) => gql(UNPAID, { input: { budgetId, recurringPaymentIds, oneOffPaymentIds } }, token);
+) =>
+  gql(
+    UNPAID,
+    {
+      input: {
+        budgetId,
+        recurringPayments: await undoingLatest(recurringPaymentIds),
+        oneOffPaymentIds
+      }
+    },
+    token
+  );
 const startCycle = (token: string, budgetId: string, payday: string) =>
   gql(START, { input: { budgetId, payday, paidIntoBalance: 1000, leftOver: [] } }, token);
 
@@ -120,7 +133,11 @@ describe('payment history', () => {
     // A month's £12 of interest built up by its date
     await debtInterestFrom(payment.id, { day: '2030-01-31', accrued: 12 });
     await pay(token, budgetId, [payment.id]);
-    await gql(SKIP, { input: { budgetId, recurringPaymentIds: [payment.id] } }, token);
+    await gql(
+      SKIP,
+      { input: { budgetId, recurringPayments: await skippingNext([payment.id]) } },
+      token
+    );
     await gql(OVERPAY, { input: { budgetId, recurringPaymentId: payment.id, amount: 50 } }, token);
 
     const { history } = onlyPayment(await gql(BUDGET_QUERY, {}, token));

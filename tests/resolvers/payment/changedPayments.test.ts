@@ -5,7 +5,9 @@ import {
   gql,
   createUserWithBudget,
   GqlBody,
-  Variables
+  Variables,
+  skippingNext,
+  undoingLatest
 } from '../../helpers';
 
 beforeAll(setupTestApp);
@@ -92,7 +94,7 @@ type Run = (token: string, selection: string) => Promise<GqlBody>;
 const compare = async (
   name: string,
   input: string,
-  variables: (ctx: Context) => Variables,
+  variables: (ctx: Context) => Variables | Promise<Variables>,
   {
     prepare,
     selection = CHANGED
@@ -100,8 +102,9 @@ const compare = async (
 ) => {
   const ctx = await setup();
   await prepare?.(ctx);
+  const sent = await variables(ctx);
   const query = (selection: string) => mutation(name, input, selection);
-  const send: Run = (token, selection) => gql(query(selection), { input: variables(ctx) }, token);
+  const send: Run = (token, selection) => gql(query(selection), { input: sent }, token);
   const changed = await send(ctx.token, selection);
   expect(changed.errors).toBeUndefined();
   // Sending it again changes nothing for a pay, so the whole budget read now is the same state
@@ -146,9 +149,9 @@ describe('payment changes reply with just the payments they changed', () => {
     const { result } = await compare(
       'markPaymentsUnpaid',
       'MarkPaymentsUnpaidInput',
-      ({ budgetId, recurring, oneOffs }) => ({
+      async ({ budgetId, recurring, oneOffs }) => ({
         budgetId,
-        recurringPaymentIds: [recurring[1]],
+        recurringPayments: await undoingLatest([recurring[1]]),
         oneOffPaymentIds: [oneOffs[1]]
       }),
       {
@@ -179,7 +182,10 @@ describe('payment changes reply with just the payments they changed', () => {
     const { result } = await compare(
       'skipRecurringPayments',
       'SkipRecurringPaymentsInput',
-      ({ budgetId, recurring }) => ({ budgetId, recurringPaymentIds: [recurring[2]] }),
+      async ({ budgetId, recurring }) => ({
+        budgetId,
+        recurringPayments: await skippingNext([recurring[2]])
+      }),
       { selection: CHANGED_RECURRING }
     );
 

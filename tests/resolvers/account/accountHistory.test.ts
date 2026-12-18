@@ -9,7 +9,8 @@ import {
   gql,
   errorCode,
   createUserWithBudget,
-  payingNext
+  payingNext,
+  undoingLatest
 } from '../../helpers';
 
 beforeAll(setupTestApp);
@@ -155,7 +156,7 @@ describe('account history', () => {
     await pay(token, budgetId, [gym]);
     await gql(
       UNPAID,
-      { input: { budgetId, recurringPaymentIds: [gym], oneOffPaymentIds: [] } },
+      { input: { budgetId, recurringPayments: await undoingLatest([gym]), oneOffPaymentIds: [] } },
       token
     );
 

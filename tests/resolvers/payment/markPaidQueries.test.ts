@@ -5,7 +5,9 @@ import {
   clearDatabase,
   createUserWithBudget,
   gql,
-  payingNext
+  payingNext,
+  skippingNext,
+  undoingLatest
 } from '../../helpers';
 
 beforeAll(setupTestApp);
@@ -94,11 +96,12 @@ describe('database calls for paying and undoing payments', () => {
         { input: { budgetId, recurringPayments: await payingNext(ids), oneOffPaymentIds: [] } },
         token
       );
+      const recurringPayments = await undoingLatest(ids);
       counts.push(
         await countCalls(async () => {
           const body = await gql(
             UNPAID,
-            { input: { budgetId, recurringPaymentIds: ids, oneOffPaymentIds: [] } },
+            { input: { budgetId, recurringPayments, oneOffPaymentIds: [] } },
             token
           );
           expect(body.errors).toBeUndefined();
@@ -138,7 +141,7 @@ describe('database calls for paying and undoing payments', () => {
     expect(counts[1]).toBe(counts[0]);
   });
 
-  it('still skips a payment twice when its id is sent twice', async () => {
+  it('skips a payment once when it is sent twice with the same date', async () => {
     const { token, budgetId, ids } = await setUp(1);
     const body = await gql(
       `mutation ($input: SkipRecurringPaymentsInput!) {
@@ -146,12 +149,12 @@ describe('database calls for paying and undoing payments', () => {
           budget { recurringPayments { nextDueDate thisCycle { kind dates } } }
         }
       }`,
-      { input: { budgetId, recurringPaymentIds: [ids[0], ids[0]] } },
+      { input: { budgetId, recurringPayments: await skippingNext([ids[0], ids[0]]) } },
       token
     );
     const [payment] = body.data.skipRecurringPayments.budget.recurringPayments;
-    expect(payment.thisCycle).toHaveLength(2);
-    expect(payment.nextDueDate).toBe('2030-03-31');
+    expect(payment.thisCycle).toHaveLength(1);
+    expect(payment.nextDueDate).toBe('2030-02-28');
   });
 
   it('still finds a payment when its id is sent in capitals', async () => {
@@ -162,7 +165,15 @@ describe('database calls for paying and undoing payments', () => {
           budget { recurringPayments { nextDueDate } }
         }
       }`,
-      { input: { budgetId, recurringPaymentIds: [ids[0].toUpperCase()] } },
+      {
+        input: {
+          budgetId,
+          recurringPayments: (await skippingNext(ids)).map(sent => ({
+            ...sent,
+            recurringPaymentId: sent.recurringPaymentId.toUpperCase()
+          }))
+        }
+      },
       token
     );
     expect(body.errors).toBeUndefined();

@@ -81,8 +81,11 @@ export const checkLatestDebtChange = async (
   if (later) throw PAYMENT_RECORD_NOT_LATEST();
 };
 
-/* The latest open pay or skip of each of these payments, from one query, by payment id */
-export const latestOpenRecords = async (
+/*
+ * The open pays and skips of each of these payments, newest first, from one query, by payment id.
+ * The first of each is the one undo takes back.
+ */
+export const openCycleRecords = async (
   recurringPayments: (Types.ObjectId | string)[],
   session?: ClientSession
 ) => {
@@ -93,12 +96,12 @@ export const latestOpenRecords = async (
   })
     .sort(NEWEST_FIRST)
     .session(session ?? null);
-  const latest = new Map<string, RecordDocument>();
+  const byPayment = new Map<string, RecordDocument[]>();
   for (const record of records) {
     const key = String(record.recurringPayment);
-    if (!latest.has(key)) latest.set(key, record);
+    byPayment.set(key, [...(byPayment.get(key) ?? []), record]);
   }
-  return latest;
+  return byPayment;
 };
 
 // Open pays, skips and overpayments, oldest first, grouped by payment

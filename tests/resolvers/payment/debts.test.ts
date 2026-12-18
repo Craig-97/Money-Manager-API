@@ -9,7 +9,8 @@ import {
   GqlBody,
   Variables,
   debtInterestFrom,
-  payingNext
+  payingNext,
+  undoingLatest
 } from '../../helpers';
 
 beforeAll(setupTestApp);
@@ -62,8 +63,8 @@ const markPaid = async (token: string, budgetId: string, id: string) =>
     { input: { budgetId, recurringPayments: await payingNext([id]), oneOffPaymentIds: [] } },
     token
   );
-const markUnpaid = (token: string, budgetId: string, id: string) =>
-  gql(UNPAID, { input: { budgetId, recurringPaymentIds: [id] } }, token);
+const markUnpaid = async (token: string, budgetId: string, id: string) =>
+  gql(UNPAID, { input: { budgetId, recurringPayments: await undoingLatest([id]) } }, token);
 const overpay = (token: string, budgetId: string, recurringPaymentId: string, amount: number) =>
   gql(OVERPAY, { input: { budgetId, recurringPaymentId, amount } }, token);
 

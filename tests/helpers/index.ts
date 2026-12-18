@@ -105,6 +105,35 @@ export const payingNext = async (ids: string[]) => {
   }));
 };
 
+/* What the app sends to skip recurring payments: the same as paying, each id with its next date */
+export const skippingNext = payingNext;
+
+/*
+ * What the app sends to undo recurring payments' pays and skips: each id with the record it's
+ * undoing, here whichever is latest. A payment with none (or an id that isn't a payment's) goes
+ * with a new id, which finds nothing to undo.
+ */
+export const undoingLatest = async (ids: string[]) => {
+  const records = await mongoose
+    .model('PaymentRecord')
+    .find({
+      recurringPayment: { $in: ids.filter(id => mongoose.isValidObjectId(id)) },
+      open: true,
+      kind: { $in: ['PAID', 'SKIPPED'] }
+    })
+    .sort({ createdAt: -1, _id: -1 })
+    .lean<{ _id: mongoose.Types.ObjectId; recurringPayment: mongoose.Types.ObjectId }[]>();
+  const latest = new Map<string, string>();
+  for (const record of records) {
+    const key = record.recurringPayment.toString();
+    if (!latest.has(key)) latest.set(key, record._id.toString());
+  }
+  return ids.map(id => ({
+    recurringPaymentId: id,
+    recordId: latest.get(id.toLowerCase()) ?? new mongoose.Types.ObjectId().toString()
+  }));
+};
+
 // Returns the first error's code or undefined
 export const errorCode = (body: GqlBody) => body.errors?.[0]?.extensions?.code;
 
