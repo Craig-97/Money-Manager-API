@@ -223,6 +223,10 @@ const batchDeleteRecurringPayments = async (_: unknown, args: { ids: string[] },
     }
     // Notes about it stay, no longer linked; one that followed its dates keeps the next one, once.
     // Each query names the budget so it uses the notes' budget index rather than reading every note
+    const budgets = payments.map(payment => payment.budget);
+    const linked = await Note.find({ budget: { $in: budgets }, payment: { $in: ids } })
+      .select({ _id: 1 })
+      .session(session);
     for (const payment of payments) {
       await Note.updateMany(
         { budget: payment.budget, payment: payment._id, repeat: NoteRepeat.WITH_PAYMENT },
@@ -230,11 +234,16 @@ const batchDeleteRecurringPayments = async (_: unknown, args: { ids: string[] },
       ).session(session);
     }
     await Note.updateMany(
-      { budget: { $in: payments.map(payment => payment.budget) }, payment: { $in: ids } },
+      { budget: { $in: budgets }, payment: { $in: ids } },
       { $set: { payment: null } }
     ).session(session);
 
-    return { success: true, deletedCount: ids.length, ids };
+    // As they are now, for the app to update the ones it shows
+    const changedNotes = await Note.find({ _id: { $in: linked.map(note => note._id) } }).session(
+      session
+    );
+
+    return { success: true, deletedCount: ids.length, ids, changedNotes };
   });
 };
 

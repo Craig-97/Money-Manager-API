@@ -36,7 +36,7 @@ const countCalls = async (run: () => Promise<unknown>) => {
   return calls;
 };
 
-const setUp = async (count: number) => {
+const setUp = async (count: number, extra: Record<string, unknown> = {}) => {
   const { token, budgetId } = await createUserWithBudget();
   const ids: string[] = [];
   for (let i = 0; i < count; i++) {
@@ -50,7 +50,8 @@ const setUp = async (count: number) => {
           category: 'BILLS',
           frequency: 'MONTHLY',
           type: 'EXPENSE',
-          firstPaymentDate: '2030-01-31'
+          firstPaymentDate: '2030-01-31',
+          ...extra
         }
       },
       token
@@ -106,6 +107,35 @@ describe('database calls for paying and undoing payments', () => {
     }
     expect(counts[1]).toBe(counts[0]);
     expect(counts[2]).toBe(counts[0]);
+  });
+
+  it('does not grow when the reply has each payment and its records', async () => {
+    const counts: number[] = [];
+    for (const size of [1, 10]) {
+      await clearDatabase();
+      const { token, budgetId, ids } = await setUp(size, { debt: { balance: 5000, apr: 0 } });
+      const recurringPayments = await payingNext(ids);
+      counts.push(
+        await countCalls(async () => {
+          const body = await gql(
+            `mutation ($input: MarkPaymentsPaidInput!) {
+              markPaymentsPaid(input: $input) {
+                changedRecurringPayments { id thisCycle { kind } debt { paidOffThisCycle } }
+              }
+            }`,
+            { input: { budgetId, recurringPayments, oneOffPaymentIds: [] } },
+            token
+          );
+          const changed = body.data.markPaymentsPaid.changedRecurringPayments;
+          expect(changed).toHaveLength(size);
+          for (const payment of changed) {
+            expect(payment.thisCycle).toEqual([{ kind: 'PAID' }]);
+            expect(payment.debt.paidOffThisCycle).toBe(10);
+          }
+        })
+      );
+    }
+    expect(counts[1]).toBe(counts[0]);
   });
 
   it('still skips a payment twice when its id is sent twice', async () => {

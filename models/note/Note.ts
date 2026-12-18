@@ -41,7 +41,7 @@ const noteSchema = new Schema<Note>(
 );
 
 // Used to ensure unique note content within a budget
-// Also speeds up duplicate content checks during creation
+// Saving a second note with the same text fails on it, which the resolvers answer with NOTE_EXISTS
 noteSchema.index({ body: 1, budget: 1 }, { unique: true });
 
 // Used for finding all notes belonging to a budget

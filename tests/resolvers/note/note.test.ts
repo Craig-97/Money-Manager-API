@@ -154,6 +154,34 @@ describe('updateNote', () => {
   });
 });
 
+describe('a note with the same text as another', () => {
+  const UPDATE = `mutation ($id: ID!, $input: UpdateNoteInput!) { updateNote(id: $id, input: $input) { note { id body } } }`;
+
+  it('is refused when an update makes it the same', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await makeNote(token, budgetId, 'Buy milk');
+    const { id } = (await makeNote(token, budgetId, 'Buy bread')).data.createNote.note;
+
+    const body = await gql(UPDATE, { id, input: { body: 'Buy milk' } }, token);
+    expect(errorCode(body)).toBe('NOTE_EXISTS');
+    expect((await mongoose.model('Note').findById(id)).body).toBe('Buy bread');
+
+    // Saving it with its own text is fine
+    const same = await gql(UPDATE, { id, input: { body: 'Buy bread' } }, token);
+    expect(same.errors).toBeUndefined();
+  });
+
+  it('is refused when both are added at the same moment', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const replies = await Promise.all([1, 2, 3].map(() => makeNote(token, budgetId, 'Buy milk')));
+    expect(replies.filter(reply => !reply.errors)).toHaveLength(1);
+    expect(replies.filter(reply => reply.errors).map(errorCode)).toEqual([
+      'NOTE_EXISTS',
+      'NOTE_EXISTS'
+    ]);
+  });
+});
+
 describe('deleteNote', () => {
   const DELETE = `mutation ($id: ID!) { deleteNote(id: $id) { success deletedCount ids } }`;
 
@@ -389,5 +417,34 @@ describe('note dates', () => {
     const note = await mongoose.model('Note').findById(created.data.createNote.note.id);
     expect(note).toMatchObject({ repeat: 'NONE', payment: null, remind: [30] });
     expect(note.date.toISOString().slice(0, 10)).toBe('2030-11-07');
+  });
+
+  it('comes back from deleting its payment as it is now, and no other note does', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = await makePayment(token, budgetId);
+    const add = async (input: Record<string, unknown>) =>
+      (await gql(CREATE_DATED, { input: { budgetId, ...input } }, token)).data.createNote.note.id;
+    const follows = await add({
+      body: 'Quotes',
+      repeat: 'WITH_PAYMENT',
+      remind: [30],
+      payment
+    });
+    const linked = await add({ body: 'Policy number', payment });
+    await add({ body: 'Buy milk' });
+
+    const DELETE = `mutation ($ids: [ID!]!) {
+      batchDeleteRecurringPayments(ids: $ids) { ids changedNotes { ${DATED} } }
+    }`;
+    const body = await gql(DELETE, { ids: [payment] }, token);
+    expect(body.errors).toBeUndefined();
+    const { changedNotes } = body.data.batchDeleteRecurringPayments;
+    expect(changedNotes).toHaveLength(2);
+    expect(changedNotes).toEqual(
+      expect.arrayContaining([
+        { id: follows, date: '2030-11-07', remind: [30], repeat: 'NONE', payment: null },
+        { id: linked, date: null, remind: [], repeat: 'NONE', payment: null }
+      ])
+    );
   });
 });

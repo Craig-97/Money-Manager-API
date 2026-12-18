@@ -860,9 +860,14 @@ const budgetFields = {
 };
 
 // What the payment mutations say they changed; other mutations changed none by name
-type Changed = { changedRecurringPayments?: unknown[]; changedOneOffPayments?: unknown[] };
+type Changed = {
+  changedRecurringPayments?: RecurringPaymentDocument[];
+  changedOneOffPayments?: unknown[];
+};
 const changedFields = {
-  changedRecurringPayments: (response: Changed) => response.changedRecurringPayments ?? [],
+  // With this cycle's records loaded in one go, as for the budget's own list
+  changedRecurringPayments: ({ changedRecurringPayments = [] }: Changed) =>
+    changedRecurringPayments.length ? withThisCycle(changedRecurringPayments) : [],
   changedOneOffPayments: (response: Changed) => response.changedOneOffPayments ?? []
 };
 

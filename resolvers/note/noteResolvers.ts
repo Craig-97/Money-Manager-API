@@ -11,6 +11,7 @@ import {
   NOTE_REPEAT_NEEDS_PAYMENT,
   NOTE_DELETE_FAILED,
   NOTE_EXISTS,
+  isDuplicateKey,
   ownDocumentOrThrow,
   parseInput,
   newNote,
@@ -36,6 +37,17 @@ const checkRepeat = (note: { repeat?: string | null; payment?: unknown }) => {
   if (note.repeat === NoteRepeat.WITH_PAYMENT && !note.payment) throw NOTE_REPEAT_NEEDS_PAYMENT();
 };
 
+// Saves a note, answering a clash with another note's text. The unique index finds it, so two
+// requests for one text at the same moment are caught too.
+const saveNote = async (note: InstanceType<typeof Note>) => {
+  try {
+    return await note.save();
+  } catch (error) {
+    if (isDuplicateKey(error, 'body')) throw NOTE_EXISTS(note.body ?? '');
+    throw error;
+  }
+};
+
 const createNote = async (_: unknown, { input }: { input: CreateNoteInput }, req: Request) => {
   checkAuth(req);
   const { budgetId, ...note } = parseInput(newNote, input);
@@ -44,12 +56,7 @@ const createNote = async (_: unknown, { input }: { input: CreateNoteInput }, req
   await checkNotePayment(note.payment, budgetId);
   checkRepeat(note);
 
-  const existingNote = await Note.findOne({ body: note.body, budget: budgetId });
-  if (existingNote) {
-    throw NOTE_EXISTS(note.body);
-  }
-
-  const createdNote = await new Note({ ...note, budget: budgetId }).save();
+  const createdNote = await saveNote(new Note({ ...note, budget: budgetId }));
 
   return { note: createdNote, success: true };
 };
@@ -71,7 +78,7 @@ const updateNote = async (
   });
 
   Object.assign(currentNote, input).increment();
-  await currentNote.save();
+  await saveNote(currentNote);
 
   return { note: currentNote, success: true };
 };
