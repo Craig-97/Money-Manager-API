@@ -27,6 +27,8 @@ const escapeText = (text: string) =>
   text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 
 const fold = (line: string) => {
+  // Most lines fit, so they don't need going through a character at a time
+  if (Buffer.byteLength(line) <= LINE_BYTES) return line;
   const parts: string[] = [];
   let current = '';
   for (const char of line) {

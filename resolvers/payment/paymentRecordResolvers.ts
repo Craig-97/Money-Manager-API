@@ -1,4 +1,4 @@
-import type { ClientSession, Types } from 'mongoose';
+import type { ClientSession, QueryFilter, Types } from 'mongoose';
 import { PaymentRecordKind } from '../../constants/payment/paymentRecordKind';
 import type { PaymentType } from '../../constants/payment/paymentType';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
@@ -16,12 +16,12 @@ export const snapshotOf = (payment: { name: string; category: string; type: Paym
 
 /*
  * Notes a debt's balance being set by hand: when it's first tracked, or corrected from a statement.
- * The reduction says how far it moved from what the app had worked out.
+ * The reduction says how far it moved from what the app had worked out. The caller saves it, so
+ * several can be saved together.
  */
-export const recordBalanceSet = (
+export const balanceSetRecord = (
   payment: RecurringPaymentDocument,
-  previousBalance: number | null,
-  session: ClientSession
+  previousBalance: number | null
 ) => {
   const balance = payment.debt?.balance ?? 0;
   return new PaymentRecord({
@@ -36,7 +36,7 @@ export const recordBalanceSet = (
       reduction: roundPence((previousBalance ?? balance) - balance),
       balanceAfter: balance
     }
-  }).save({ session });
+  });
 };
 
 const CYCLE_KINDS: PaymentRecordKind[] = [PaymentRecordKind.PAID, PaymentRecordKind.SKIPPED];
@@ -82,36 +82,13 @@ export const checkLatestDebtChange = async (
 };
 
 /*
- * The open pays and skips of each of these payments, newest first, from one query, by payment id.
- * The first of each is the one undo takes back.
+ * The open pays, skips and overpayments of the recurring payments that match, oldest first, from
+ * one query, by payment id
  */
-export const openCycleRecords = async (
-  recurringPayments: (Types.ObjectId | string)[],
-  session?: ClientSession
-) => {
-  const records = await PaymentRecord.find({
-    recurringPayment: { $in: recurringPayments },
-    open: true,
-    kind: { $in: CYCLE_KINDS }
-  })
-    .sort(NEWEST_FIRST)
-    .session(session ?? null);
-  const byPayment = new Map<string, RecordDocument[]>();
-  for (const record of records) {
-    const key = String(record.recurringPayment);
-    byPayment.set(key, [...(byPayment.get(key) ?? []), record]);
-  }
-  return byPayment;
-};
-
-// Open pays, skips and overpayments, oldest first, grouped by payment
-const openRecords = async (ids: Types.ObjectId[]) => {
-  const records = await PaymentRecord.find({
-    recurringPayment: { $in: ids },
-    open: true,
-    kind: { $in: OPEN_KINDS }
-  })
+export const openRecords = async (filter: QueryFilter<PaymentRecord>, session?: ClientSession) => {
+  const records = await PaymentRecord.find({ ...filter, open: true, kind: { $in: OPEN_KINDS } })
     .sort({ createdAt: 1, _id: 1 })
+    .session(session ?? null)
     .exec();
   const byPayment = new Map<string, RecordDocument[]>();
   for (const record of records) {
@@ -121,12 +98,18 @@ const openRecords = async (ids: Types.ObjectId[]) => {
   return byPayment;
 };
 
+// The pays and skips among a payment's open records, oldest first: undo takes back the last
+export const cycleRecords = (records: RecordDocument[] = []) =>
+  records.filter(record => CYCLE_KINDS.includes(record.kind));
+
 /*
- * Loads the open records of a list of payments in one query, so a budget's payments don't each
- * run their own
+ * Puts the open records of a list of payments on them, read in one query, so a budget's payments
+ * don't each run their own
  */
-export const withThisCycle = async (payments: RecurringPaymentDocument[]) => {
-  const byPayment = await openRecords(payments.map(payment => payment._id));
+export const withOpenRecords = (
+  payments: RecurringPaymentDocument[],
+  byPayment: Map<string, RecordDocument[]>
+) => {
   for (const payment of payments) payment.$locals.openRecords = byPayment.get(payment.id) ?? [];
   return payments;
 };
@@ -134,12 +117,12 @@ export const withThisCycle = async (payments: RecurringPaymentDocument[]) => {
 // A payment's open records, loaded with the rest of the budget's or on their own
 const openRecordsOf = async (payment: RecurringPaymentDocument) =>
   (payment.$locals.openRecords as RecordDocument[] | undefined) ??
-  (await openRecords([payment._id])).get(payment.id) ??
+  (await openRecords({ recurringPayment: payment._id })).get(payment.id) ??
   [];
 
 // Its pays and skips this cycle, oldest first, as the dashboard reads them
 const thisCycle = async (payment: RecurringPaymentDocument) =>
-  (await openRecordsOf(payment)).filter(record => CYCLE_KINDS.includes(record.kind));
+  cycleRecords(await openRecordsOf(payment));
 
 type DebtDocument = Debt & { ownerDocument: () => RecurringPaymentDocument };
 

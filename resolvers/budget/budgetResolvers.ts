@@ -6,6 +6,7 @@ import { LeftOverOutcome } from '../../constants/payday/leftOverOutcome';
 import { AccountKind, PAID_INTO_KEY } from '../../constants/account/accountKind';
 import { checkBudgetAccess, checkAuth } from '../../middleware/isAuth';
 import { Account } from '../../models/account/Account';
+import { AccountRecord } from '../../models/account/AccountRecord';
 import { Budget, type BudgetDocument } from '../../models/budget/Budget';
 import { User } from '../../models/user/User';
 import { Note } from '../../models/note/Note';
@@ -61,7 +62,6 @@ import {
   withBalanceDate,
   withTransaction,
   firstRepeatedName,
-  saveWithUniqueName,
   parseInput,
   markPaid,
   markUnpaid,
@@ -82,20 +82,20 @@ import { Writes } from '../payment/paymentWrites';
 import {
   accountsOf,
   checkPaymentAccounts,
-  recordPaymentAccounts,
   countedTotal,
+  expenseAccountOf,
   paidIntoAccountOf,
-  setBalance,
   setBalances,
   newAccountFields
 } from '../account/accountResolvers';
-import { recordOpeningBalance } from '../account/accountRecordResolvers';
+import { openingRecord } from '../account/accountRecordResolvers';
 import {
+  balanceSetRecord,
   checkLatestDebtChange,
-  openCycleRecords,
-  recordBalanceSet,
+  cycleRecords,
+  openRecords,
   snapshotOf,
-  withThisCycle
+  withOpenRecords
 } from '../payment/paymentRecordResolvers';
 
 // One of the signed-in user's budgets, or their default budget when no id is given
@@ -145,7 +145,7 @@ const createBudget = async (_: unknown, { input }: { input: CreateBudgetInput },
 
     // Where pay lands, holding the balance the user started with, then the other accounts. Payments
     // set up alongside them name them by key.
-    const paidInto = await new Account({
+    const paidInto = new Account({
       budget: budget._id,
       name: paidIntoName ?? 'Current account',
       kind: AccountKind.SPENDING,
@@ -153,18 +153,20 @@ const createBudget = async (_: unknown, { input }: { input: CreateBudgetInput },
       balance: bankBalance,
       counts: true,
       balanceUpdatedAt: new Date()
-    }).save({ session });
-    await recordOpeningBalance(paidInto, session);
+    });
+    const newAccounts = [paidInto];
     const keys = new Map<string, Types.ObjectId>([[PAID_INTO_KEY, paidInto._id]]);
     for (const { key, kind, counts, interest, purpose, ...account } of accounts ?? []) {
-      const saved = await new Account({
+      const added = new Account({
         ...account,
         budget: budget._id,
         ...newAccountFields({ kind, counts, interest, purpose })
-      }).save({ session });
-      await recordOpeningBalance(saved, session);
-      keys.set(key, saved._id);
+      });
+      newAccounts.push(added);
+      keys.set(key, added._id);
     }
+    await Account.insertMany(newAccounts, { session });
+    await AccountRecord.insertMany(newAccounts.map(openingRecord), { session });
     const idOf = (key: string | null | undefined, field: 'account' | 'paysInto') => {
       if (!key) return null;
       const id = keys.get(key);
@@ -182,37 +184,35 @@ const createBudget = async (_: unknown, { input }: { input: CreateBudgetInput },
     );
     if (repeated) throw PAYMENT_EXISTS(repeated);
 
-    // Sequential: operations within a transaction session can't run in parallel
-    for (const payment of oneOffPayments ?? []) {
+    const oneOffs = (oneOffPayments ?? []).map(payment => {
       const mapped = { ...payment, account: idOf(payment.account, 'account') };
-      await checkPaymentAccounts(mapped, { budget: budget._id, session });
-      await saveWithUniqueName(new OneOffPayment({ ...mapped, budget: budget._id }), session);
-    }
-    const saved = [];
-    for (const payment of recurringPayments ?? []) {
+      checkPaymentAccounts(mapped, newAccounts);
+      return new OneOffPayment({ ...mapped, budget: budget._id });
+    });
+    // With more than one account to spend from, each expense says which it goes out of
+    const expenseAccount = expenseAccountOf(newAccounts);
+    const recurring = (recurringPayments ?? []).map(payment => {
       const mapped = {
         ...payment,
-        account: idOf(payment.account, 'account'),
+        account:
+          idOf(payment.account, 'account') ??
+          (payment.type === PaymentType.EXPENSE ? expenseAccount : null),
         paysInto: idOf(payment.paysInto, 'paysInto')
       };
-      await checkPaymentAccounts(mapped, { budget: budget._id, session });
-      saved.push(
-        await saveWithUniqueName(
-          new RecurringPayment({
-            ...mapped,
-            debt: withBalanceDate(payment.debt),
-            budget: budget._id
-          }),
-          session
-        )
-      );
-    }
+      checkPaymentAccounts(mapped, newAccounts);
+      return new RecurringPayment({
+        ...mapped,
+        debt: withBalanceDate(payment.debt),
+        budget: budget._id
+      });
+    });
+    await OneOffPayment.insertMany(oneOffs, { session });
+    await RecurringPayment.insertMany(recurring, { session });
     // Each debt's starting balance goes in its history
-    for (const payment of saved) {
-      if (payment.debt) await recordBalanceSet(payment, null, session);
-    }
-    // With more than one account to spend from, each expense says which it goes out of
-    await recordPaymentAccounts(budget._id, session);
+    await PaymentRecord.insertMany(
+      recurring.filter(payment => payment.debt).map(payment => balanceSetRecord(payment, null)),
+      { session }
+    );
 
     if (payday) {
       await new Payday({ ...payday, budget: budget._id }).save({ session });
@@ -367,9 +367,11 @@ const startPaydayCycle = async (
 
     // The balances the user confirmed go on last, over anything moved into accounts above
     const paidInto = await paidIntoAccountOf(budgetId, session);
-    await setBalance(paidInto, paidIntoBalance, session);
-    await paidInto.save({ session });
-    await setBalances(budgetId, { balances: accountBalances ?? [], session });
+    const balances = [
+      { accountId: paidInto.id, balance: paidIntoBalance },
+      ...(accountBalances ?? [])
+    ];
+    await setBalances(budgetId, { balances, session });
 
     budget.cycleStartedOn = cycleStart;
     budget.increment();
@@ -390,13 +392,8 @@ type AccountId = Types.ObjectId | null | undefined;
 type BalanceEffect = number | { amount: number; account: AccountId };
 
 /* What moves the budget's payments off weekends and bank holidays */
-const movesOf = async (budgetId: string) => {
-  const [budget, payday] = await Promise.all([
-    budgetOrThrow(budgetId),
-    Payday.findOne({ budget: budgetId })
-  ]);
-  return budgetMoves(budget, payday);
-};
+const movesOf = async (budget: BudgetDocument) =>
+  budgetMoves(budget, await Payday.findOne({ budget: budget._id }));
 
 /* Moves an account's balance; none means the one pay lands in */
 const moveOn = async (
@@ -412,17 +409,17 @@ const moveOn = async (
  * updates a payment, writing or removing its records through `writes`, and returns what it does
  * to the balance, or null when it leaves the payment alone. The payments and accounts are read
  * once, changed in memory and written together at the end, so the number of database calls
- * doesn't grow with the number of payments.
+ * doesn't grow with the number of payments. The budget has to be the signed-in user's.
  */
 const changeRecurringPayments = (
-  budgetId: string,
+  { budgetId, req }: { budgetId: string; req: Request },
   recurringPaymentIds: string[],
   change: (payment: RecurringPaymentDocument, writes: Writes) => Promise<BalanceEffect | null>,
   // Further work in the same transaction, moving balances itself; returns the one-offs it looked at
   more?: (writes: Writes) => Promise<OneOffPaymentDocument[]>
 ) =>
   withTransaction(async session => {
-    const budget = await budgetOrThrow(budgetId, session);
+    const budget = await checkBudgetAccess(budgetId, req, session);
     const writes = new Writes(session, budgetId);
     await writes.load();
     const found = await RecurringPayment.find({
@@ -537,9 +534,9 @@ const oneOffsInBudget = async (
   ids: string[],
   { budgetId, writes }: { budgetId: string; writes: Writes }
 ) => {
-  const found = await OneOffPayment.find({ _id: { $in: ids }, budget: budgetId }).session(
-    writes.session
-  );
+  const found = ids.length
+    ? await OneOffPayment.find({ _id: { $in: ids }, budget: budgetId }).session(writes.session)
+    : [];
   const byId = new Map(found.map(payment => [payment.id, payment]));
   return (id: string) => {
     const payment = byId.get(id.toLowerCase());
@@ -609,11 +606,10 @@ const markPaymentsPaid = async (
 ) => {
   checkAuth(req);
   const { budgetId, oneOffPaymentIds, recurringPayments } = parseInput(markPaid, input);
-  await checkBudgetAccess(budgetId, req);
   const dates = datesSent(recurringPayments);
 
   return changeRecurringPayments(
-    budgetId,
+    { budgetId, req },
     [...dates.keys()],
     async (payment, writes) => {
       const next = stillNext(payment.nextDueDate, dates.get(payment.id));
@@ -662,7 +658,6 @@ const markPaymentsUnpaid = async (
 ) => {
   checkAuth(req);
   const { budgetId, recurringPayments, oneOffPaymentIds } = parseInput(markUnpaid, input);
-  await checkBudgetAccess(budgetId, req);
   // The record to undo on each payment, each payment once
   const toUndo = new Map<string, string>();
   for (const { recurringPaymentId, recordId } of recurringPayments) {
@@ -670,15 +665,15 @@ const markPaymentsUnpaid = async (
   }
 
   return changeRecurringPayments(
-    budgetId,
+    { budgetId, req },
     [...toUndo.keys()],
     async (payment, writes) => {
-      // The open pays and skips of each payment, newest first, read once for all of them
+      // The open pays and skips of each payment, read once for all of them
       const openOf = await writes.once('open', () =>
-        openCycleRecords([...toUndo.keys()], writes.session)
+        openRecords({ recurringPayment: { $in: [...toUndo.keys()] } }, writes.session)
       );
-      const open = openOf.get(payment.id) ?? [];
-      const latest = open[0];
+      const open = cycleRecords(openOf.get(payment.id));
+      const latest = open.at(-1);
       const recordId = toUndo.get(payment.id);
       // Already undone, perhaps by this same request sent before, or closed by payday
       if (!latest || !open.some(record => record.id === recordId)) return null;
@@ -703,6 +698,7 @@ const markPaymentsUnpaid = async (
     },
     async writes => {
       const ids = [...new Set(oneOffPaymentIds ?? [])];
+      if (!ids.length) return [];
       const oneOff = await oneOffsInBudget(ids, { budgetId, writes });
       const records = await PaymentRecord.find({
         oneOffPayment: { $in: ids },
@@ -733,12 +729,11 @@ const skipRecurringPayments = async (
 ) => {
   checkAuth(req);
   const { budgetId, recurringPayments, until } = parseInput(skipRecurring, input);
-  await checkBudgetAccess(budgetId, req);
   const dates = datesSent(recurringPayments);
   // Skipping the rest of a cycle takes the dates that go out before payday
-  const moves = until ? await movesOf(budgetId) : null;
+  const moves = until ? await movesOf(await checkBudgetAccess(budgetId, req)) : null;
 
-  return changeRecurringPayments(budgetId, [...dates.keys()], async (payment, writes) => {
+  return changeRecurringPayments({ budgetId, req }, [...dates.keys()], async (payment, writes) => {
     const next = stillNext(payment.nextDueDate, dates.get(payment.id));
     if (!next) return null;
     const skipping =
@@ -762,11 +757,10 @@ const logDebtOverpayment = async (
 ) => {
   checkAuth(req);
   const { budgetId, recurringPaymentId, amount } = parseInput(debtOverpayment, input);
-  await checkBudgetAccess(budgetId, req);
 
   let recordId: string | undefined;
   const result = await changeRecurringPayments(
-    budgetId,
+    { budgetId, req },
     [recurringPaymentId],
     async (payment, writes) => {
       if (!payment.debt) {
@@ -823,7 +817,7 @@ const undoDebtOverpayment = async (
   }
 
   return changeRecurringPayments(
-    budgetId,
+    { budgetId, req },
     [String(record.recurringPayment)],
     async (payment, writes) => {
       const removed = await PaymentRecord.deleteOne({
@@ -866,13 +860,16 @@ const budgetFields = {
   bankBalance: async (budget: BudgetDocument) => countedTotal(await accountsOfBudget(budget)),
   oneOffPayments: (budget: BudgetDocument) =>
     OneOffPayment.find({ budget: budget._id }).sort(byAmount).exec(),
-  // With this cycle's pays and skips loaded in one go, for their thisCycle field
-  recurringPayments: async (budget: BudgetDocument) =>
-    withThisCycle(
-      await RecurringPayment.find({ budget: budget._id, ...IN_USE })
+  // With this cycle's records loaded alongside, for their thisCycle field
+  recurringPayments: async (budget: BudgetDocument) => {
+    const [payments, open] = await Promise.all([
+      RecurringPayment.find({ budget: budget._id, ...IN_USE })
         .sort(byAmount)
-        .exec()
-    ),
+        .exec(),
+      openRecords({ budget: budget._id, recurringPayment: { $ne: null } })
+    ]);
+    return withOpenRecords(payments, open);
+  },
   notes: (budget: BudgetDocument) => Note.find({ budget: budget._id }).exec(),
   payday: (budget: BudgetDocument) => Payday.findOne({ budget: budget._id }).exec()
 };
@@ -884,8 +881,14 @@ type Changed = {
 };
 const changedFields = {
   // With this cycle's records loaded in one go, as for the budget's own list
-  changedRecurringPayments: ({ changedRecurringPayments = [] }: Changed) =>
-    changedRecurringPayments.length ? withThisCycle(changedRecurringPayments) : [],
+  changedRecurringPayments: async ({ changedRecurringPayments = [] }: Changed) => {
+    if (!changedRecurringPayments.length) return [];
+    const ids = changedRecurringPayments.map(payment => payment._id);
+    return withOpenRecords(
+      changedRecurringPayments,
+      await openRecords({ recurringPayment: { $in: ids } })
+    );
+  },
   changedOneOffPayments: (response: Changed) => response.changedOneOffPayments ?? []
 };
 

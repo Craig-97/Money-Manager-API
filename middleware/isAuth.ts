@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { isValidObjectId, type Types } from 'mongoose';
+import { isValidObjectId, type ClientSession, type Types } from 'mongoose';
 import { Budget } from '../models/budget/Budget';
 import { User } from '../models/user/User';
 import { authLog } from '../utils/logger';
@@ -75,12 +75,13 @@ export const checkAuth = (req: Request) => {
 // resolver that needs it doesn't load it again.
 export const checkBudgetAccess = async (
   budgetId: Types.ObjectId | string | null | undefined,
-  req: Request
+  req: Request,
+  session?: ClientSession
 ) => {
   if (!req.userId || !budgetId || !isValidObjectId(budgetId)) {
     throw FORBIDDEN();
   }
-  const budget = await Budget.findOne({ _id: budgetId, user: req.userId });
+  const budget = await Budget.findOne({ _id: budgetId, user: req.userId }).session(session ?? null);
   if (!budget) {
     throw FORBIDDEN();
   }

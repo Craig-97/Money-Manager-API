@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { isValidObjectId, type ClientSession, type Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { AccountKind } from '../../constants/account/accountKind';
 import { AccountRecordKind } from '../../constants/account/accountRecordKind';
 import { InterestFrequency } from '../../constants/account/interestFrequency';
@@ -8,7 +8,11 @@ import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
 import { Account, type AccountInterest } from '../../models/account/Account';
 import { AccountRecord } from '../../models/account/AccountRecord';
 import { OneOffPayment } from '../../models/payment/OneOffPayment';
-import { IN_USE, RecurringPayment } from '../../models/payment/RecurringPayment';
+import {
+  IN_USE,
+  RecurringPayment,
+  type RecurringPaymentDocument
+} from '../../models/payment/RecurringPayment';
 import type {
   AccountInterestInput,
   AssignPaymentAccountsInput,
@@ -42,11 +46,7 @@ import {
   addDueInterest,
   savingsAccruedTo
 } from '../../utils';
-import {
-  recordAccountChange,
-  recordInterestAdded,
-  recordOpeningBalance
-} from './accountRecordResolvers';
+import { accountChangeRecord, openingRecord, recordInterestAdded } from './accountRecordResolvers';
 
 type AccountDocument = InstanceType<typeof Account>;
 type BudgetId = Types.ObjectId | string;
@@ -57,21 +57,6 @@ export const paidIntoAccountOf = async (budget: BudgetId, session?: ClientSessio
   const account = await Account.findOne({ budget, paidInto: true }).session(session ?? null);
   if (!account) throw PAID_INTO_ACCOUNT_MISSING();
   return account;
-};
-
-/*
- * The account money goes out of or into for a payment: the one it names, while that's still in the
- * budget, else the one pay lands in
- */
-export const accountFor = async (
-  budget: BudgetId,
-  { account, session }: { account?: AccountId | null; session?: ClientSession }
-): Promise<Types.ObjectId> => {
-  if (account) {
-    const named = await Account.exists({ _id: account, budget }).session(session ?? null);
-    if (named) return named._id;
-  }
-  return (await paidIntoAccountOf(budget, session))._id;
 };
 
 /*
@@ -89,13 +74,12 @@ export const addInterestDue = async (account: AccountDocument, session: ClientSe
 };
 
 /*
- * The account an expense that names none is recorded on: where pay lands, once there's more than one
- * account to spend from. With only one, none needs naming, and they follow where pay lands.
+ * The account an expense that names none is recorded on, from its budget's accounts: where pay
+ * lands, once there's more than one to spend from. With only one, none needs naming, and they
+ * follow where pay lands.
  */
-export const expenseAccountOf = async (budget: BudgetId, session?: ClientSession) => {
-  const spending = await Account.find({ budget, kind: AccountKind.SPENDING }).session(
-    session ?? null
-  );
+export const expenseAccountOf = (accounts: AccountDocument[]) => {
+  const spending = accounts.filter(account => account.kind === AccountKind.SPENDING);
   return spending.length > 1 ? (spending.find(account => account.paidInto)?._id ?? null) : null;
 };
 
@@ -105,7 +89,7 @@ export const expenseAccountOf = async (budget: BudgetId, session?: ClientSession
  * left without one.
  */
 export const recordPaymentAccounts = async (budget: BudgetId, session: ClientSession) => {
-  const account = await expenseAccountOf(budget, session);
+  const account = expenseAccountOf(await accountsOf(budget, session));
   if (!account) return;
   await RecurringPayment.updateMany(
     { budget, type: PaymentType.EXPENSE, account: null },
@@ -126,20 +110,17 @@ const moveOffAccount = async (
     account: account._id,
     ...(expenses ? { type: PaymentType.EXPENSE } : {})
   };
-  const to = await expenseAccountOf(account.budget, session);
+  const to = expenseAccountOf(await accountsOf(account.budget, session));
   await RecurringPayment.updateMany(filter, { $set: { account: to } }).session(session);
   await OneOffPayment.updateMany(filter, { $set: { account: to } }).session(session);
 };
 
 /*
  * Sets a balance the user typed in, dated now so the app can say how old it is. A different figure
- * goes in the account's history; the same one only says it's been checked.
+ * goes in the account's history, as the record returned for the caller to save with the account; the
+ * same one only says it's been checked.
  */
-export const setBalance = async (
-  account: AccountDocument,
-  balance: number,
-  session: ClientSession
-) => {
+const setBalance = async (account: AccountDocument, balance: number, session: ClientSession) => {
   // Interest so far was earned on the balance before. What isn't paid yet carries on.
   await addInterestDue(account, session);
   const change = roundPence(balance - account.balance);
@@ -147,9 +128,9 @@ export const setBalance = async (
   // Checked against the bank, so interest the app added has been too
   if (account.interest) account.interest.added = [];
   account.balanceUpdatedAt = new Date();
-  if (change) {
-    await recordAccountChange(account, { kind: AccountRecordKind.BALANCE_SET, change, session });
-  }
+  return change
+    ? accountChangeRecord(account, { kind: AccountRecordKind.BALANCE_SET, change })
+    : null;
 };
 
 // Where pay lands first, then the other spending accounts, then savings, each oldest first
@@ -159,7 +140,7 @@ const listOrder = (account: AccountDocument) =>
 export const accountsOf = async (budget: BudgetId, session?: ClientSession) =>
   (
     await Account.find({ budget })
-      .sort({ createdAt: 1 })
+      .sort({ createdAt: 1, _id: 1 })
       .session(session ?? null)
       .exec()
   ).toSorted((a, b) => listOrder(a) - listOrder(b));
@@ -173,35 +154,34 @@ export const countedTotal = (accounts: { counts?: boolean; balance: number }[]) 
   );
 
 /*
- * The accounts a payment names: an expense goes out of a spending account and an income can land in
- * any account. Moving money to another account is for an expense that isn't a debt, into a
- * different account from the one it goes out of.
+ * The accounts a payment names, which have to be among its budget's: an expense goes out of a
+ * spending account and an income can land in any account. Moving money to another account is for an
+ * expense that isn't a debt, into a different account from the one it goes out of.
  */
-export const checkPaymentAccounts = async (
-  payment: { type?: string; debt?: unknown; account?: unknown; paysInto?: unknown },
-  { budget, session }: { budget: BudgetId; session?: ClientSession }
+export const checkPaymentAccounts = (
+  payment: {
+    type?: string;
+    debt?: unknown;
+    account?: AccountId | null;
+    paysInto?: AccountId | null;
+  },
+  accounts: AccountDocument[]
 ) => {
-  const inBudget = async (id: unknown, field: 'account' | 'paysInto') => {
-    const found = isValidObjectId(id)
-      ? await Account.findOne({ _id: id, budget }).session(session ?? null)
-      : null;
+  const inBudget = (id: AccountId, field: 'account' | 'paysInto') => {
+    const found = accounts.find(account => account._id.equals(id));
     if (!found) throw ACCOUNT_NOT_ALLOWED(id, field);
     return found;
   };
-  if (payment.account) {
-    const account = await inBudget(payment.account, 'account');
-    if (payment.type === PaymentType.EXPENSE && account.kind !== AccountKind.SPENDING) {
-      throw ACCOUNT_NOT_ALLOWED(payment.account, 'account');
-    }
+  const named = payment.account ? inBudget(payment.account, 'account') : null;
+  if (named && payment.type === PaymentType.EXPENSE && named.kind !== AccountKind.SPENDING) {
+    throw ACCOUNT_NOT_ALLOWED(payment.account, 'account');
   }
   if (payment.paysInto) {
     if (payment.type !== PaymentType.EXPENSE || payment.debt) throw PAYS_INTO_NOT_ALLOWED();
-    const into = await inBudget(payment.paysInto, 'paysInto');
-    const from = await accountFor(budget, {
-      account: payment.account as AccountId | null,
-      session
-    });
-    if (into._id.equals(from)) throw PAYS_INTO_SAME_ACCOUNT();
+    const into = inBudget(payment.paysInto, 'paysInto');
+    const from = named ?? accounts.find(account => account.paidInto);
+    if (!from) throw PAID_INTO_ACCOUNT_MISSING();
+    if (into._id.equals(from._id)) throw PAYS_INTO_SAME_ACCOUNT();
   }
 };
 
@@ -300,7 +280,7 @@ const createAccount = async (
   return withTransaction(async session => {
     if (paidInto) await makePaidInto(account, session);
     await account.save({ session });
-    await recordOpeningBalance(account, session);
+    await openingRecord(account).save({ session });
     if (spending) await recordPaymentAccounts(budgetId, session);
     return { account, budget: await budgetOrThrow(budgetId, session), success: true };
   });
@@ -340,7 +320,10 @@ const updateAccount = async (
       ? { accrued: account.interest.accrued ?? 0, accruedTo: account.interest.accruedTo ?? null }
       : null;
     if (name !== undefined) account.name = name;
-    if (balance !== undefined) await setBalance(account, balance, session);
+    if (balance !== undefined) {
+      const record = await setBalance(account, balance, session);
+      await record?.save({ session });
+    }
     if (kind !== undefined) account.kind = kind;
     if (paidIntoNext) account.counts = true;
     else if (counts !== undefined) account.counts = counts;
@@ -421,31 +404,37 @@ const assignPaymentAccounts = async (
   await checkBudgetAccess(budgetId, req);
 
   return withTransaction(async session => {
-    // Sequential: operations within a transaction session can't run in parallel
+    // Read once and written together, so the number of database calls doesn't grow with the payments
+    const accounts = await accountsOf(budgetId, session);
+    const found = await RecurringPayment.find({
+      _id: { $in: payments.map(({ recurringPaymentId }) => recurringPaymentId) },
+      budget: budgetId,
+      ...IN_USE
+    }).session(session);
+    const byId = new Map(found.map(payment => [payment.id, payment]));
+    const changed = new Set<RecurringPaymentDocument>();
     for (const { recurringPaymentId, accountId } of payments) {
-      const payment = isValidObjectId(recurringPaymentId)
-        ? await RecurringPayment.findOne({
-            _id: recurringPaymentId,
-            budget: budgetId,
-            ...IN_USE
-          }).session(session)
-        : null;
+      const payment = byId.get(recurringPaymentId.toLowerCase());
       if (!payment) throw RECURRING_PAYMENT_NOT_FOUND(recurringPaymentId);
       const account = accountId ?? null;
-      await checkPaymentAccounts(
+      checkPaymentAccounts(
         { type: payment.type, debt: payment.debt, account, paysInto: payment.paysInto },
-        { budget: budgetId, session }
+        accounts
       );
       if (String(payment.account ?? null) === String(account)) continue;
       payment.set('account', account);
       payment.increment();
-      await payment.save({ session });
+      changed.add(payment);
     }
+    await RecurringPayment.bulkSave([...changed], { session });
     return { budget: await budgetOrThrow(budgetId, session), success: true };
   });
 };
 
-/* Sets balances the user typed in on a budget's accounts; each has to be in that budget */
+/*
+ * Sets balances the user typed in on a budget's accounts; each has to be in that budget. The
+ * accounts are read once, and saved together with their history.
+ */
 export const setBalances = async (
   budget: BudgetId,
   {
@@ -453,15 +442,19 @@ export const setBalances = async (
     session
   }: { balances: { accountId: string; balance: number }[]; session: ClientSession }
 ) => {
+  const accounts = await accountsOf(budget, session);
+  const changed = new Set<AccountDocument>();
+  const records = [];
   // Sequential: operations within a transaction session can't run in parallel
   for (const { accountId, balance } of balances) {
-    const account = isValidObjectId(accountId)
-      ? await Account.findOne({ _id: accountId, budget }).session(session)
-      : null;
+    const account = accounts.find(found => found._id.equals(accountId));
     if (!account) throw ACCOUNT_NOT_FOUND(accountId);
-    await setBalance(account, balance, session);
-    await account.save({ session });
+    const record = await setBalance(account, balance, session);
+    if (record) records.push(record);
+    changed.add(account);
   }
+  await Account.bulkSave([...changed], { session });
+  await AccountRecord.insertMany(records, { session });
 };
 
 // A payment's accounts as ids, or null for the one pay lands in
