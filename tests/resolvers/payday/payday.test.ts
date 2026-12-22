@@ -60,8 +60,6 @@ describe('payday on createBudget', () => {
     const read = await gql(`query { budget { id payday { ${FIELDS} } } }`, undefined, token);
     expect(read.data.budget.payday).toEqual(payday);
     expect(payday.budget).toBe(read.data.budget.id);
-    const budget = await mongoose.model('Budget').findById(read.data.budget.id).populate('payday');
-    expect(budget.payday.id).toBe(payday.id);
   });
 
   it('rejects an invalid firstPayDate format', async () => {

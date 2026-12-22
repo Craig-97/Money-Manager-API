@@ -262,11 +262,14 @@ describe('an account’s history among other budgets’ records', () => {
   });
   const at = (day: number) => new Date(Date.UTC(2030, 0, day));
 
+  const HISTORY = `query ($year: Int) {
+    budget { accounts { name history(year: $year) { kind change balanceAfter } } }
+  }`;
   const ownHistory = (body: Awaited<ReturnType<typeof gql>>): Change[] =>
     body.data.budget.accounts.find((found: { name: string }) => found.name === 'Easy access')
       ?.history ?? [];
 
-  it('lists its own payments, money moved in and out, newest first, and pages from the newest', async () => {
+  it('lists its own payments and money moved in and out, newest first', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const savings = await addSavings(token, budgetId, 1000);
     const other = await createUserWithBudget();
@@ -287,33 +290,21 @@ describe('an account’s history among other budgets’ records', () => {
       record(other.budgetId, otherSavings, at(3), { balanceChange: -999 })
     ]);
 
-    const query = `query ($limit: Int, $year: Int) {
-      budget { accounts { name history(limit: $limit, year: $year) { kind change balanceAfter } } }
-    }`;
-    const all = await gql(query, { year: 2030 }, token);
-    const account = all.data.budget.accounts.find(
-      (found: { name: string }) => found.name === 'Easy access'
-    );
+    const year = ownHistory(await gql(HISTORY, { year: 2030 }, token));
     // The record that moved nothing and the other budget's records are left out
-    expect(account.history.map((change: Change) => [change.kind, change.change])).toEqual([
+    expect(year.map((change: Change) => [change.kind, change.change])).toEqual([
       ['MOVE_IN', 70],
       ['MOVE_OUT', -50],
       ['PAYMENT', -30]
     ]);
 
-    for (const limit of [1, 2, 3, 50]) {
-      const paged = await gql(query, { limit }, token);
-      const history = ownHistory(paged);
-      const expected = [...account.history, { kind: 'OPENING' }];
-      expect(history).toHaveLength(Math.min(limit, 4));
-      expect(history.map((change: Change) => change.kind)).toEqual(
-        expected.slice(0, Math.min(limit, 4)).map((change: Change) => change.kind)
-      );
-      expect(history.slice(0, 3)).toEqual(account.history.slice(0, limit));
-    }
+    // With no year, everything since it opened
+    const all = ownHistory(await gql(HISTORY, {}, token));
+    expect(all.slice(0, 3)).toEqual(year);
+    expect(all.slice(3).map((change: Change) => change.kind)).toEqual(['OPENING']);
   });
 
-  it('orders changes saved at the same moment the same way in the year and newest views', async () => {
+  it('puts changes saved at the same moment newest first too', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const savings = await addSavings(token, budgetId, 1000);
     // As when several payments are marked paid in one request
@@ -322,13 +313,8 @@ describe('an account’s history among other budgets’ records', () => {
       record(budgetId, savings, at(2), { balanceChange: -20 }),
       record(budgetId, savings, at(2), { balanceChange: -40 })
     ]);
-    const query = `query ($limit: Int, $year: Int) {
-      budget { accounts { name history(limit: $limit, year: $year) { kind change balanceAfter } } }
-    }`;
-    const year = ownHistory(await gql(query, { year: 2030 }, token));
-    const newest = ownHistory(await gql(query, { limit: 2 }, token));
+    const year = ownHistory(await gql(HISTORY, { year: 2030 }, token));
     expect(year.map((change: Change) => change.change)).toEqual([-40, -20, -10]);
-    expect(newest).toEqual(year.slice(0, 2));
   });
 
   it('reads about as many payment records as it returns, whoever else has records', async () => {

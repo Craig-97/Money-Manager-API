@@ -1,4 +1,3 @@
-import { mergeTypeDefs } from '@graphql-tools/merge';
 import { commonTypeDefs } from './common';
 import { userTypeDefs } from './user';
 import { budgetTypeDefs } from './budget';
@@ -8,8 +7,8 @@ import { noteTypeDefs } from './note';
 import { paydayTypeDefs } from './payday';
 import { reminderTypeDefs } from './reminder';
 
-// Every topic's part of the schema, merged into one
-export const typeDefs = mergeTypeDefs([
+// Every topic's part of the schema; makeExecutableSchema merges them
+export const typeDefs = [
   commonTypeDefs,
   userTypeDefs,
   budgetTypeDefs,
@@ -19,4 +18,4 @@ export const typeDefs = mergeTypeDefs([
   noteTypeDefs,
   paydayTypeDefs,
   reminderTypeDefs
-]);
+];

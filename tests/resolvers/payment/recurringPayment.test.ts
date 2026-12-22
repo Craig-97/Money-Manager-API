@@ -64,10 +64,8 @@ describe('createRecurringPayment', () => {
     });
     // Date fields are exposed through GraphQL String, which serializes as epoch milliseconds
     expect(recurringPayment.firstPaymentDate).toBe('2030-01-01');
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('recurringPayments');
-    expect(budget.recurringPayments.map((r: { id: string }) => r.id)).toEqual([
-      recurringPayment.id
-    ]);
+    const saved = await mongoose.model('RecurringPayment').find({ budget: budgetId });
+    expect(saved.map(r => r.id)).toEqual([recurringPayment.id]);
   });
 
   it('keeps going with no renewal unless one is given', async () => {
@@ -333,8 +331,8 @@ describe('batchDeleteRecurringPayments', () => {
       ids: ids.slice(0, 2)
     });
     expect(await mongoose.model('RecurringPayment').countDocuments()).toBe(1);
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('recurringPayments');
-    expect(budget.recurringPayments.map((r: { id: string }) => r.id)).toEqual([ids[2]]);
+    const left = await mongoose.model('RecurringPayment').find({ budget: budgetId });
+    expect(left.map(r => r.id)).toEqual([ids[2]]);
   });
 
   it('fails when any payment is missing', async () => {

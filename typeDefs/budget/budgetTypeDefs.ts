@@ -11,7 +11,6 @@ export const budgetTypeDefs = `
 
   type Budget {
     id: ID!
-    user: User
     """The bank balance on the dashboard: the accounts that count in free to spend, added up"""
     bankBalance: Float!
     """Where pay lands first, then the other spending accounts, then savings, each oldest first"""

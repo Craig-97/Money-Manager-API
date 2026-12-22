@@ -75,7 +75,7 @@ const ANCHORS: AccountChangeKind[] = [AccountChangeKind.OPENING, AccountChangeKi
 
 /*
  * The payment records that moved an account's balance since a date. Narrowed by budget so it uses
- * the budget indexes, and to records that show up in the history so a limit counts only those.
+ * the budget indexes, and to records that show up in the history.
  */
 export const paymentRecordsFor = (account: AccountDocument, since: Date) =>
   PaymentRecord.find({
@@ -89,22 +89,13 @@ export const paymentRecordsFor = (account: AccountDocument, since: Date) =>
  * records, payments out of or into it, and money payments moved into it. The balance after each is
  * worked back from today's, starting again from each balance that was typed in, so a payment that's
  * undone simply drops out. A deleted payment that had records is archived, so what it paid stays.
- *
- * With a limit, only the newest `limit` of each source is read: a balance is worked back from
- * today's, so the newest changes don't depend on older ones.
  */
-const loadChanges = async (account: AccountDocument, limit?: number): Promise<AccountChange[]> => {
-  const ownQuery = AccountRecord.find({ account: account._id }).sort(NEWEST_FIRST);
-  const own = await (limit ? ownQuery.limit(limit) : ownQuery).exec();
-  const opening = limit
-    ? await AccountRecord.findOne({ account: account._id, kind: AccountRecordKind.OPENING })
-        .sort(NEWEST_FIRST)
-        .exec()
-    : own.find(record => record.kind === AccountRecordKind.OPENING);
+const loadChanges = async (account: AccountDocument): Promise<AccountChange[]> => {
+  const own = await AccountRecord.find({ account: account._id }).sort(NEWEST_FIRST).exec();
+  const opening = own.find(record => record.kind === AccountRecordKind.OPENING);
   const since = opening?.createdAt ?? account.get('createdAt');
-  const paymentQuery = paymentRecordsFor(account, since);
   const [payments, accounts] = await Promise.all([
-    (limit ? paymentQuery.sort(NEWEST_FIRST).limit(limit) : paymentQuery).exec(),
+    paymentRecordsFor(account, since).exec(),
     Account.find({ budget: account.budget }).select({ name: 1, paidInto: 1 }).lean().exec()
   ]);
   const nameOf = (id: unknown) => accounts.find(other => String(other._id) === String(id))?.name;
@@ -146,8 +137,7 @@ const loadChanges = async (account: AccountDocument, limit?: number): Promise<Ac
     stored: record.balanceAfter
   }));
 
-  // Newest first, and by id when saved at the same moment, as the database queries sort, so the
-  // year view and the newest-N view put the same changes in the same order
+  // Newest first, and by id when saved at the same moment, so they're always in the same order
   const all = [...fromOwn, ...fromPayments].sort(
     (a, b) =>
       b.createdAt.getTime() - a.createdAt.getTime() || (b.id > a.id ? 1 : b.id < a.id ? -1 : 0)
@@ -167,20 +157,11 @@ const changesOf = (account: AccountDocument): Promise<AccountChange[]> =>
   (account.$locals.changes as Promise<AccountChange[]> | undefined) ??
   (account.$locals.changes = loadChanges(account));
 
-/* The latest `limit` changes, or all of one year's, newest first */
-const history = async (
-  account: AccountDocument,
-  { limit, year }: { limit?: number | null; year?: number | null }
-) => {
-  if (year == null) {
-    const count = Math.min(Math.max(limit ?? 50, 1), MAX_HISTORY);
-    // Already loaded in full for its years, or only as many as asked for
-    const loaded = account.$locals.changes as Promise<AccountChange[]> | undefined;
-    return (await (loaded ?? loadChanges(account, count))).slice(0, count);
-  }
-  const changes = await changesOf(account);
-  return changes.filter(change => change.date.getUTCFullYear() === year).slice(0, MAX_HISTORY);
-};
+/* Its changes, newest first, or only one year's */
+const history = async (account: AccountDocument, { year }: { year?: number | null }) =>
+  (await changesOf(account))
+    .filter(change => year == null || change.date.getUTCFullYear() === year)
+    .slice(0, MAX_HISTORY);
 
 // The years it has changes in, newest first, for paging through its history by year
 const historyYears = async (account: AccountDocument) =>

@@ -8,7 +8,7 @@ import {
   refreshCookieFrom,
   createUserWithBudget
 } from '../helpers';
-import { User } from '../../models';
+import { User } from '../../models/user/User';
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);

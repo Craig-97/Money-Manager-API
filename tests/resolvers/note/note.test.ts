@@ -30,8 +30,8 @@ describe('createNote', () => {
     // Timestamps are ISO 8601 in UTC
     expect(note.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
     expect(note.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('notes');
-    expect(budget.notes.map((r: { id: string }) => r.id)).toEqual([note.id]);
+    const saved = await mongoose.model('Note').find({ budget: budgetId });
+    expect(saved.map(r => r.id)).toEqual([note.id]);
   });
 
   it('rejects a duplicate body in the same budget', async () => {
@@ -193,8 +193,6 @@ describe('deleteNote', () => {
     expect(body.errors).toBeUndefined();
     expect(body.data.deleteNote).toEqual({ success: true, deletedCount: 1, ids: [id] });
     expect(await mongoose.model('Note').countDocuments()).toBe(0);
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('notes');
-    expect(budget.notes).toHaveLength(0);
   });
 
   it('returns NOTE_NOT_FOUND for an unknown id', async () => {
