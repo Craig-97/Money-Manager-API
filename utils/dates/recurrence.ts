@@ -25,12 +25,12 @@ export interface Schedule {
   lastPaymentDate?: Date | null;
 }
 
+// Made once, as making one is most of the work of formatting a date
+const UK_DATE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London' });
+
 /* Midnight UTC on the given day in the UK, which is how dates sent as YYYY-MM-DD are stored */
 export const ukDay = (date: Date = new Date()) => {
-  const [day, month, year] = date
-    .toLocaleDateString('en-GB', { timeZone: 'Europe/London' })
-    .split('/')
-    .map(Number);
+  const [day, month, year] = UK_DATE.format(date).split('/').map(Number);
   return new Date(Date.UTC(year, month - 1, day));
 };
 

@@ -184,8 +184,7 @@ const tokenFindUser = async (_: unknown, _1: unknown, req: Request) => {
 };
 
 const registerAndLogin = async (_: unknown, { input }: { input: RegisterInput }, req: Request) => {
-  await createUser(input);
-  return login(_, { email: input.email, password: input.password }, req);
+  return startSession(await createUser(input), req);
 };
 
 // The email's unique index is the last word on two requests for one address at the same moment:
@@ -219,6 +218,7 @@ const createUser = async (user: RegisterInput) => {
   });
   await saveWithUniqueEmail(createdUser);
   authLog.info({ event: 'registered', userId: createdUser.id }, 'Registered');
+  return createdUser;
 };
 
 // Makes the reset token and emails the link. Runs after the response has gone, so how long the

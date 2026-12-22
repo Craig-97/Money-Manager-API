@@ -19,7 +19,7 @@ import {
   newOneOff,
   oneOffInput
 } from '../../utils';
-import { accountFields, checkPaymentAccounts } from '../account/accountResolvers';
+import { accountFields, accountsOf, checkPaymentAccounts } from '../account/accountResolvers';
 
 const createOneOffPayment = async (
   _: unknown,
@@ -32,7 +32,7 @@ const createOneOffPayment = async (
 
   return withTransaction(async session => {
     await validateUniqueName(payment.name, { budgetId, session });
-    await checkPaymentAccounts(payment, { budget: budgetId, session });
+    if (payment.account) checkPaymentAccounts(payment, await accountsOf(budgetId, session));
 
     const createdPayment = await saveWithUniqueName(
       new OneOffPayment({ ...payment, budget: budgetId }),
@@ -63,9 +63,9 @@ const updateOneOffPayment = async (
   }
   // The account rules span the type too, so they're checked on the result
   if (input.account !== undefined || input.type !== undefined) {
-    await checkPaymentAccounts(
+    checkPaymentAccounts(
       { ...currentPayment.toObject(), ...input },
-      { budget: currentPayment.budget }
+      await accountsOf(currentPayment.budget)
     );
   }
 

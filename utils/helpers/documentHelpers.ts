@@ -37,8 +37,12 @@ export const ownDocumentOrThrow = async <T extends { budget: Types.ObjectId }>(
   }
 ) => {
   const document = isValidObjectId(id) ? await model.findOne({ _id: id, ...filter }) : null;
+  // Their own budget was read with the token, so only another one needs looking up
   const owned =
-    document && req.userId ? await Budget.exists({ _id: document.budget, user: req.userId }) : null;
+    document &&
+    req.userId &&
+    (String(document.budget) === req.userBudgetId ||
+      (await Budget.exists({ _id: document.budget, user: req.userId })));
   if (!document || !owned) throw notFound(id);
   return document;
 };

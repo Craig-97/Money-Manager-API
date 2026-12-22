@@ -146,8 +146,11 @@ export const reminderResolvers = {
     resetCalendarFeed
   },
   Budget: {
-    // What's been done with reminders, leaving out ones too old to come up again
+    // What's been done with reminders, leaving out ones too old to come up again. There can be more
+    // than the 101 the database sends at first, so the batch size gets them all in one go.
     reminderStates: (budget: BudgetDocument) =>
-      ReminderState.find({ budget: budget._id, updatedAt: { $gte: keptSince() } }).exec()
+      ReminderState.find({ budget: budget._id, updatedAt: { $gte: keptSince() } })
+        .batchSize(1000)
+        .exec()
   }
 };

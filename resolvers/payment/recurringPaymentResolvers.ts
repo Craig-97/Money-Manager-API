@@ -28,8 +28,13 @@ import {
   withBalanceDate,
   accrueDebt
 } from '../../utils';
-import { accountFields, checkPaymentAccounts, expenseAccountOf } from '../account/accountResolvers';
-import { latestOpenRecord, recordBalanceSet } from './paymentRecordResolvers';
+import {
+  accountFields,
+  accountsOf,
+  checkPaymentAccounts,
+  expenseAccountOf
+} from '../account/accountResolvers';
+import { balanceSetRecord, latestOpenRecord } from './paymentRecordResolvers';
 
 const findRecurringPayment = async (_: unknown, { id }: { id: string }, req: Request) => {
   checkAuth(req);
@@ -53,12 +58,12 @@ const createRecurringPayment = async (
   return withTransaction(async session => {
     // Check if payment with same name exists
     await validateUniqueName(payment.name, { budgetId, session });
-    await checkPaymentAccounts(payment, { budget: budgetId, session });
+    const accounts = await accountsOf(budgetId, session);
+    checkPaymentAccounts(payment, accounts);
     // An expense that doesn't say which account it goes out of is recorded on where pay lands, once
     // there's more than one to spend from
     const account =
-      payment.account ??
-      (payment.type === PaymentType.EXPENSE ? await expenseAccountOf(budgetId, session) : null);
+      payment.account ?? (payment.type === PaymentType.EXPENSE ? expenseAccountOf(accounts) : null);
 
     const createdPayment = await saveWithUniqueName(
       new RecurringPayment({
@@ -69,7 +74,7 @@ const createRecurringPayment = async (
       }),
       session
     );
-    if (createdPayment.debt) await recordBalanceSet(createdPayment, null, session);
+    if (createdPayment.debt) await balanceSetRecord(createdPayment, null).save({ session });
 
     return { recurringPayment: createdPayment, success: true };
   });
@@ -127,13 +132,15 @@ const updateRecurringPayment = async (
     input.paysInto = null;
     after.paysInto = null;
   }
-  if (input.account !== undefined || input.paysInto || input.type !== undefined) {
-    await checkPaymentAccounts(after, { budget: payment.budget });
-  }
+  const accountsChange =
+    input.account !== undefined || !!input.paysInto || input.type !== undefined;
+  const unnamed = after.type === PaymentType.EXPENSE && !after.account;
+  const accounts = accountsChange || unnamed ? await accountsOf(payment.budget) : [];
+  if (accountsChange) checkPaymentAccounts(after, accounts);
   // As when it's added: an expense left without an account is recorded on where pay lands, once
   // there's more than one to spend from
-  if (after.type === PaymentType.EXPENSE && !after.account) {
-    const account = await expenseAccountOf(payment.budget);
+  if (unnamed) {
+    const account = expenseAccountOf(accounts);
     if (account) input.account = String(account);
   }
 
@@ -174,7 +181,7 @@ const updateRecurringPayment = async (
     // schedule changes, and closes the old schedule's records
     Object.assign(payment, fields).increment();
     await saveWithUniqueName(payment, session);
-    if (balanceSet) await recordBalanceSet(payment, previous, session);
+    if (balanceSet) await balanceSetRecord(payment, previous).save({ session });
 
     return { recurringPayment: payment, success: true };
   });
@@ -222,26 +229,20 @@ const batchDeleteRecurringPayments = async (_: unknown, args: { ids: string[] },
       throw RECURRING_PAYMENT_DELETE_FAILED();
     }
     // Notes about it stay, no longer linked; one that followed its dates keeps the next one, once.
-    // Each query names the budget so it uses the notes' budget index rather than reading every note
-    const budgets = payments.map(payment => payment.budget);
-    const linked = await Note.find({ budget: { $in: budgets }, payment: { $in: ids } })
-      .select({ _id: 1 })
-      .session(session);
-    for (const payment of payments) {
-      await Note.updateMany(
-        { budget: payment.budget, payment: payment._id, repeat: NoteRepeat.WITH_PAYMENT },
-        { $set: { repeat: NoteRepeat.NONE, date: payment.nextDueDate ?? null } }
-      ).session(session);
+    // The query names the budget so it uses the notes' budget index rather than reading every note
+    const nextDates = new Map(payments.map(payment => [payment.id, payment.nextDueDate ?? null]));
+    const changedNotes = await Note.find({
+      budget: { $in: payments.map(payment => payment.budget) },
+      payment: { $in: ids }
+    }).session(session);
+    for (const note of changedNotes) {
+      if (note.repeat === NoteRepeat.WITH_PAYMENT) {
+        note.repeat = NoteRepeat.NONE;
+        note.date = nextDates.get(String(note.payment));
+      }
+      note.payment = null;
     }
-    await Note.updateMany(
-      { budget: { $in: budgets }, payment: { $in: ids } },
-      { $set: { payment: null } }
-    ).session(session);
-
-    // As they are now, for the app to update the ones it shows
-    const changedNotes = await Note.find({ _id: { $in: linked.map(note => note._id) } }).session(
-      session
-    );
+    await Note.bulkSave(changedNotes, { session });
 
     return { success: true, deletedCount: ids.length, ids, changedNotes };
   });

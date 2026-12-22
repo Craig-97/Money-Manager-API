@@ -25,33 +25,24 @@ const MAX_HISTORY = 200;
 
 /*
  * Notes a change to an account's balance that isn't a payment, at the balance it leaves: its
- * opening balance, one typed in, or interest added
+ * opening balance, or one typed in. The caller saves it, so several can be saved together.
  */
-export const recordAccountChange = (
+export const accountChangeRecord = (
   account: AccountDocument,
-  {
-    kind,
-    change,
-    date = ukDay(),
-    session
-  }: { kind: AccountRecordKind; change: number; date?: Date; session?: ClientSession }
+  { kind, change }: { kind: AccountRecordKind; change: number }
 ) =>
   new AccountRecord({
     budget: account.budget,
     account: account._id,
     kind,
-    date,
+    date: ukDay(),
     change,
     balanceAfter: account.balance
-  }).save({ session: session ?? null });
+  });
 
 // Where an account's history starts, at the balance it has
-export const recordOpeningBalance = (account: AccountDocument, session?: ClientSession) =>
-  recordAccountChange(account, {
-    kind: AccountRecordKind.OPENING,
-    change: account.balance,
-    session
-  });
+export const openingRecord = (account: AccountDocument) =>
+  accountChangeRecord(account, { kind: AccountRecordKind.OPENING, change: account.balance });
 
 // Interest the app added, each on its own date, at the balance each one left
 export const recordInterestAdded = (
