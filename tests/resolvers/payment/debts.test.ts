@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import {
+  owedOn,
   setupTestApp,
   teardownTestApp,
   clearDatabase,
@@ -65,8 +66,17 @@ const markPaid = async (token: string, budgetId: string, id: string) =>
   );
 const markUnpaid = async (token: string, budgetId: string, id: string) =>
   gql(UNPAID, { input: { budgetId, recurringPayments: await undoingLatest([id]) } }, token);
-const overpay = (token: string, budgetId: string, recurringPaymentId: string, amount: number) =>
-  gql(OVERPAY, { input: { budgetId, recurringPaymentId, amount } }, token);
+const overpay = async (
+  token: string,
+  budgetId: string,
+  recurringPaymentId: string,
+  amount: number
+) =>
+  gql(
+    OVERPAY,
+    { input: { budgetId, recurringPaymentId, amount, balance: await owedOn(recurringPaymentId) } },
+    token
+  );
 
 const budgetOf = (body: GqlBody, mutation: string) => body.data[mutation].budget;
 
@@ -631,7 +641,7 @@ describe('logDebtOverpayment', () => {
       `mutation ($input: LogDebtOverpaymentInput!) {
         logDebtOverpayment(input: $input) { recordId }
       }`,
-      { input: { budgetId, recurringPaymentId: payment.id, amount: 200 } },
+      { input: { budgetId, recurringPaymentId: payment.id, amount: 200, balance: 1200 } },
       token
     );
     const { recordId } = body.data.logDebtOverpayment;
@@ -658,6 +668,16 @@ describe('logDebtOverpayment', () => {
     const budget = budgetOf(body, 'logDebtOverpayment');
     expect(budget.recurringPayments[0].debt.balance).toBe(1000);
     expect(budget.bankBalance).toBe(800);
+  });
+
+  it('pays nothing when the debt has changed since', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const payment = created(await makePayment(token, budgetId, { debt: card }));
+    const input = { budgetId, recurringPaymentId: payment.id, amount: 200, balance: 1200 };
+    await overpay(token, budgetId, payment.id, 50);
+
+    expect(errorCode(await gql(OVERPAY, { input }, token))).toBe('DEBT_BALANCE_CHANGED');
+    expect(await owedOn(payment.id)).toBe(1150);
   });
 
   it('can clear what is left', async () => {

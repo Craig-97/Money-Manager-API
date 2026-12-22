@@ -227,7 +227,7 @@ describe('ids', () => {
     [
       'logDebtOverpayment',
       'LogDebtOverpaymentInput',
-      budgetId => ({ budgetId, recurringPaymentId: NOT_AN_ID, amount: 5 }),
+      budgetId => ({ budgetId, recurringPaymentId: NOT_AN_ID, amount: 5, balance: 5 }),
       'recurringPaymentId'
     ],
     [

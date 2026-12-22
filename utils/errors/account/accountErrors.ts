@@ -5,6 +5,11 @@ export const ACCOUNT_NOT_FOUND = (id: unknown) =>
     extensions: { code: 'ACCOUNT_NOT_FOUND' }
   });
 
+export const ACCOUNT_EXISTS = (name: string) =>
+  new GraphQLError(`Account with name '${name}' already exists`, {
+    extensions: { code: 'ACCOUNT_EXISTS', field: 'name' }
+  });
+
 // Every budget is made with an account pay lands in, so this only guards against bad data
 export const PAID_INTO_ACCOUNT_MISSING = () =>
   new GraphQLError('This budget has no account for pay to land in yet', {

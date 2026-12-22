@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
+import { checkAuth, checkBudgetAccess, holdBudget } from '../../middleware/isAuth';
 import { OneOffPayment } from '../../models/payment/OneOffPayment';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
 import type {
@@ -28,9 +28,9 @@ const createOneOffPayment = async (
 ) => {
   checkAuth(req);
   const { budgetId, ...payment } = parseInput(newOneOff, input);
-  await checkBudgetAccess(budgetId, req);
 
   return withTransaction(async session => {
+    await holdBudget(budgetId, req, session);
     await validateUniqueName(payment.name, { budgetId, session });
     if (payment.account) checkPaymentAccounts(payment, await accountsOf(budgetId, session));
 
@@ -49,30 +49,37 @@ const updateOneOffPayment = async (
   req: Request
 ) => {
   checkAuth(req);
-  const currentPayment = await ownDocumentOrThrow(OneOffPayment, {
-    id,
-    req,
-    notFound: PAYMENT_NOT_FOUND
-  });
-  input = parseInput(oneOffInput, input);
-  if (input.name) {
-    await validateUniqueName(input.name, {
-      budgetId: currentPayment.budget,
-      excludeId: currentPayment._id
+
+  return withTransaction(async session => {
+    const currentPayment = await ownDocumentOrThrow(OneOffPayment, {
+      id,
+      req,
+      notFound: PAYMENT_NOT_FOUND,
+      session
     });
-  }
-  // The account rules span the type too, so they're checked on the result
-  if (input.account !== undefined || input.type !== undefined) {
-    checkPaymentAccounts(
-      { ...currentPayment.toObject(), ...input },
-      await accountsOf(currentPayment.budget)
-    );
-  }
+    const changes = parseInput(oneOffInput, input);
+    const { budget } = currentPayment;
+    if (changes.name) {
+      await holdBudget(budget, req, session);
+      await validateUniqueName(changes.name, {
+        budgetId: budget,
+        session,
+        excludeId: currentPayment._id
+      });
+    }
+    // The account rules span the type too, so they're checked on the result
+    if (changes.account !== undefined || changes.type !== undefined) {
+      checkPaymentAccounts(
+        { ...currentPayment.toObject(), ...changes },
+        await accountsOf(budget, session)
+      );
+    }
 
-  Object.assign(currentPayment, input).increment();
-  await saveWithUniqueName(currentPayment);
+    Object.assign(currentPayment, changes).increment();
+    await saveWithUniqueName(currentPayment, session);
 
-  return { oneOffPayment: currentPayment, success: true };
+    return { oneOffPayment: currentPayment, success: true };
+  });
 };
 
 const batchDeleteOneOffPayments = async (_: unknown, args: { ids: string[] }, req: Request) => {

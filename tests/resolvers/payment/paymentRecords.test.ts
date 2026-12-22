@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import {
+  owedOn,
   setupTestApp,
   teardownTestApp,
   clearDatabase,
@@ -138,7 +139,18 @@ describe('payment history', () => {
       { input: { budgetId, recurringPayments: await skippingNext([payment.id]) } },
       token
     );
-    await gql(OVERPAY, { input: { budgetId, recurringPaymentId: payment.id, amount: 50 } }, token);
+    await gql(
+      OVERPAY,
+      {
+        input: {
+          budgetId,
+          recurringPaymentId: payment.id,
+          amount: 50,
+          balance: await owedOn(payment.id)
+        }
+      },
+      token
+    );
 
     const { history } = onlyPayment(await gql(BUDGET_QUERY, {}, token));
 
@@ -309,7 +321,18 @@ describe('paid off since payday', () => {
     expect(await paidOff(token)).toBe(88);
 
     const overpaid = onlyPayment(
-      await gql(OVERPAY, { input: { budgetId, recurringPaymentId: payment.id, amount: 50 } }, token)
+      await gql(
+        OVERPAY,
+        {
+          input: {
+            budgetId,
+            recurringPaymentId: payment.id,
+            amount: 50,
+            balance: await owedOn(payment.id)
+          }
+        },
+        token
+      )
     );
     expect(await paidOff(token)).toBe(138);
 
@@ -428,7 +451,11 @@ describe('one-off payments', () => {
 describe('undoDebtOverpayment', () => {
   const overpay = async (token: string, budgetId: string, id: string) => {
     const payment = onlyPayment(
-      await gql(OVERPAY, { input: { budgetId, recurringPaymentId: id, amount: 200 } }, token)
+      await gql(
+        OVERPAY,
+        { input: { budgetId, recurringPaymentId: id, amount: 200, balance: await owedOn(id) } },
+        token
+      )
     );
     return payment.history[0].id as string;
   };

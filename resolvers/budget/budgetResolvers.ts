@@ -53,7 +53,9 @@ import {
   OVERPAYMENT_TOO_LARGE,
   PAYMENT_RECORD_NOT_FOUND,
   PAYMENT_RECORD_CLOSED,
+  ACCOUNT_EXISTS,
   ACCOUNT_NOT_ALLOWED,
+  DEBT_BALANCE_CHANGED,
   PAYDAY_ALREADY_STARTED,
   PAYDAY_IN_FUTURE,
   PAYMENT_DATE_CHANGED,
@@ -165,6 +167,8 @@ const createBudget = async (_: unknown, { input }: { input: CreateBudgetInput },
       newAccounts.push(added);
       keys.set(key, added._id);
     }
+    const repeatedAccount = firstRepeatedName(newAccounts.map(account => account.name));
+    if (repeatedAccount) throw ACCOUNT_EXISTS(repeatedAccount);
     await Account.insertMany(newAccounts, { session });
     await AccountRecord.insertMany(newAccounts.map(openingRecord), { session });
     const idOf = (key: string | null | undefined, field: 'account' | 'paysInto') => {
@@ -756,7 +760,7 @@ const logDebtOverpayment = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, recurringPaymentId, amount } = parseInput(debtOverpayment, input);
+  const { budgetId, recurringPaymentId, amount, balance } = parseInput(debtOverpayment, input);
 
   let recordId: string | undefined;
   const result = await changeRecurringPayments(
@@ -765,6 +769,10 @@ const logDebtOverpayment = async (
     async (payment, writes) => {
       if (!payment.debt) {
         throw DEBT_NOT_TRACKED(recurringPaymentId);
+      }
+      // Changed since the app read it, by this same request the first time it was sent, say
+      if (balance !== payment.debt.balance) {
+        throw DEBT_BALANCE_CHANGED();
       }
       if (amount > payment.debt.balance) {
         throw OVERPAYMENT_TOO_LARGE();

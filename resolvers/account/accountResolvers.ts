@@ -4,7 +4,7 @@ import { AccountKind } from '../../constants/account/accountKind';
 import { AccountRecordKind } from '../../constants/account/accountRecordKind';
 import { InterestFrequency } from '../../constants/account/interestFrequency';
 import { PaymentType } from '../../constants/payment/paymentType';
-import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
+import { checkAuth, checkBudgetAccess, holdBudget } from '../../middleware/isAuth';
 import { Account, type AccountInterest } from '../../models/account/Account';
 import { AccountRecord } from '../../models/account/AccountRecord';
 import { OneOffPayment } from '../../models/payment/OneOffPayment';
@@ -22,7 +22,9 @@ import type {
 } from '../../types/account/accountTypes';
 import {
   ACCOUNT_NOT_ALLOWED,
+  ACCOUNT_EXISTS,
   ACCOUNT_NOT_FOUND,
+  isSameName,
   INTEREST_DATE_PASSED,
   PAID_INTO_ACCOUNT_FIXED,
   PAID_INTO_ACCOUNT_MISSING,
@@ -253,6 +255,15 @@ const makePaidInto = async (account: AccountDocument, session: ClientSession) =>
   account.paidInto = true;
 };
 
+// No two accounts in a budget share a name, whatever the case, so adding one twice is refused. Runs
+// in a transaction that holds the budget.
+const checkAccountName = async (account: AccountDocument, name: string, session: ClientSession) => {
+  const taken = (await accountsOf(account.budget, session)).some(
+    other => !other._id.equals(account._id) && isSameName(other.name, name)
+  );
+  if (taken) throw ACCOUNT_EXISTS(name);
+};
+
 // A new account. A spending account can be made where pay lands, moving that from the account it
 // was, and then it always counts.
 const createAccount = async (
@@ -263,7 +274,6 @@ const createAccount = async (
   checkAuth(req);
   const { budgetId, name, kind, balance, counts, paidInto, interest, purpose, iconUrl } =
     parseInput(newAccount, input);
-  await checkBudgetAccess(budgetId, req);
   const spending = kind === AccountKind.SPENDING;
   if (paidInto && !spending) throw PAID_INTO_NOT_SPENDING();
   if (paidInto && counts === false) throw PAID_INTO_ACCOUNT_FIXED('kept out of free to spend');
@@ -278,11 +288,13 @@ const createAccount = async (
   // Its history starts at the balance it's added with. Another account to spend from: payments
   // that don't say which they go out of are recorded on where pay lands, once that's settled.
   return withTransaction(async session => {
+    const budget = await holdBudget(budgetId, req, session);
+    await checkAccountName(account, name, session);
     if (paidInto) await makePaidInto(account, session);
     await account.save({ session });
     await openingRecord(account).save({ session });
     if (spending) await recordPaymentAccounts(budgetId, session);
-    return { account, budget: await budgetOrThrow(budgetId, session), success: true };
+    return { account, budget, success: true };
   });
 };
 
@@ -314,6 +326,10 @@ const updateAccount = async (
   const becameSpending = account.kind !== AccountKind.SPENDING && spending;
 
   return withTransaction(async session => {
+    if (name !== undefined && name !== account.name) {
+      await holdBudget(account.budget, req, session);
+      await checkAccountName(account, name, session);
+    }
     // What's due or built up so far is counted at the balance and rate from before
     await addInterestDue(account, session);
     const builtUp = account.interest?.frequency

@@ -87,3 +87,24 @@ export const checkBudgetAccess = async (
   }
   return budget;
 };
+
+// The same check for a change that depends on what else is in the budget, like a name nothing else
+// has. Writing to the budget makes two of them at the same moment clash, so the second is tried
+// again and sees what the first one saved.
+export const holdBudget = async (
+  budgetId: Types.ObjectId | string,
+  req: Request,
+  session: ClientSession
+) => {
+  const budget = isValidObjectId(budgetId)
+    ? await Budget.findOneAndUpdate(
+        { _id: budgetId, user: req.userId },
+        { $inc: { __v: 1 } },
+        { returnDocument: 'after', session }
+      )
+    : null;
+  if (!budget) {
+    throw FORBIDDEN();
+  }
+  return budget;
+};

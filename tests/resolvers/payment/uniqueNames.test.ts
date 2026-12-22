@@ -21,6 +21,9 @@ const CREATE_RECURRING = `mutation ($input: CreateRecurringPaymentInput!) {
 const UPDATE_ONE_OFF = `mutation ($id: ID!, $input: UpdateOneOffPaymentInput!) {
   updateOneOffPayment(id: $id, input: $input) { success }
 }`;
+const UPDATE_RECURRING = `mutation ($id: ID!, $input: UpdateRecurringPaymentInput!) {
+  updateRecurringPayment(id: $id, input: $input) { success }
+}`;
 const SETUP = `mutation ($input: CreateBudgetInput!) {
   createBudget(input: $input) { success budget { id } }
 }`;
@@ -124,6 +127,33 @@ describe('creating a payment with a name in use', () => {
       expect(await mongoose.model(model).countDocuments()).toBe(1);
     }
   );
+
+  it('lets only one of a one-off and a recurring payment have a name when added together', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const results = await Promise.all([
+      makeOneOff(token, budgetId, 'Gym'),
+      makeRecurring(token, budgetId, 'gym')
+    ]);
+
+    expect(results.map(errorCode).filter(Boolean)).toEqual(['PAYMENT_EXISTS']);
+    expect([
+      ...(await namesIn('OneOffPayment')),
+      ...(await namesIn('RecurringPayment'))
+    ]).toHaveLength(1);
+  });
+
+  it('lets only one of a one-off and a recurring payment be renamed to a name together', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await makeOneOff(token, budgetId, 'Holiday');
+    await makeRecurring(token, budgetId, 'Gym');
+    const idIn = async (model: string) => String((await mongoose.model(model).findOne())!._id);
+    const results = await Promise.all([
+      gql(UPDATE_ONE_OFF, { id: await idIn('OneOffPayment'), input: { name: 'Same' } }, token),
+      gql(UPDATE_RECURRING, { id: await idIn('RecurringPayment'), input: { name: 'same' } }, token)
+    ]);
+
+    expect(results.map(errorCode).filter(Boolean)).toEqual(['PAYMENT_EXISTS']);
+  });
 
   it('lets another budget use the name', async () => {
     const first = await createUserWithBudget();

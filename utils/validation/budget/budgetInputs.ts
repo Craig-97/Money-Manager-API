@@ -57,7 +57,8 @@ export const skipRecurring = z.looseObject({
 // Paying extra off a debt, on top of its usual payments
 export const debtOverpayment = z.looseObject({
   recurringPaymentId: objectId,
-  amount: money.positive('Overpayments must be more than £0')
+  amount: money.positive('Overpayments must be more than £0'),
+  balance: money
 });
 
 // Taking back an overpayment, by its record
