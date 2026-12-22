@@ -263,9 +263,6 @@ export const recurringPaymentResolvers = {
     paysInto: (payment: { paysInto?: Types.ObjectId | null }) =>
       payment.paysInto ? String(payment.paysInto) : null
   },
-  PaymentRecordTransfer: {
-    account: (transfer: { account: Types.ObjectId }) => String(transfer.account)
-  },
   Mutation: {
     createRecurringPayment,
     updateRecurringPayment,

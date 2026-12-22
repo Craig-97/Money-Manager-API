@@ -12,7 +12,6 @@ export const recurringPaymentTypeDefs = `
 
   type RecurringPayment {
     id: ID!
-    budget: ID!
     name: String!
     amount: Float!
     category: PaymentCategory!
@@ -32,12 +31,10 @@ export const recurringPaymentTypeDefs = `
     thisCycle: [PaymentRecord!]!
     """
     Everything that's happened to it, newest first: pays, skips, overpayments and debt balances
-    set by hand. Records from before the current cycle can't be undone.
+    set by hand. Up to 200. Records from before the current cycle can't be undone.
     """
     history(
-      """The latest this many (up to 200; 50 by default)"""
-      limit: Int
-      """Every record of one year instead: those whose last date falls in it"""
+      """Only the records of one year: those whose last date falls in it"""
       year: Int
     ): [PaymentRecord!]!
     """The years it has records in, newest first, for paging through its history by year"""
@@ -122,19 +119,12 @@ export const recurringPaymentTypeDefs = `
     account: ID
     """What it did to a debt, when the payment is one"""
     debt: PaymentRecordDebt
-    """What it added to the savings account the payment pays into"""
-    transfer: PaymentRecordTransfer
     """
     Still in the current cycle, so it can be undone: the latest pay or skip with
     markPaymentsUnpaid, an overpayment with undoDebtOverpayment
     """
     open: Boolean!
     createdAt: DateTime!
-  }
-
-  type PaymentRecordTransfer {
-    account: ID!
-    amount: Float!
   }
 
   type PaymentRecordDebt {

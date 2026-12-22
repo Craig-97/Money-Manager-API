@@ -46,7 +46,7 @@ describe('schema', () => {
       /Undoes the pay or skip given/
     );
     expect(fields('Account').history.description).toMatch(/newest first/);
-    expect(argument('Account', 'history', 'limit')).toMatch(/up to 200; 50 by default/);
+    expect(argument('Account', 'history', 'year')).toMatch(/one year/);
     expect(argument('RecurringPayment', 'history', 'year')).toMatch(/one year/);
     expect(fields('ReminderState').key.description).toBe(
       `What it's about and the date it's for, e.g. "due:<payment id>:2026-10-09"`

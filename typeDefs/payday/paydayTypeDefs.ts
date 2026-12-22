@@ -17,7 +17,6 @@ export const paydayTypeDefs = `
 
   type Payday {
     id: ID!
-    budget: ID!
     frequency: PayFrequency!
     type: PaydayType!
     """For SET_DAY: the day of the month, 1 to 31"""

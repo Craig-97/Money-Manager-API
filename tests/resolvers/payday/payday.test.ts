@@ -14,7 +14,7 @@ afterAll(teardownTestApp);
 beforeEach(clearDatabase);
 
 const FIELDS =
-  'id budget frequency type dayOfMonth weekday firstPayDate bankHolidayRegion overrides { for date }';
+  'id frequency type dayOfMonth weekday firstPayDate bankHolidayRegion overrides { for date }';
 const UNKNOWN = '507f1f77bcf86cd799439011';
 const PAYDAY = { frequency: 'MONTHLY', type: 'SET_DAY', dayOfMonth: 25 };
 
@@ -59,9 +59,6 @@ describe('payday on createBudget', () => {
     });
     const read = await gql(`query { budget { id payday { ${FIELDS} } } }`, undefined, token);
     expect(read.data.budget.payday).toEqual(payday);
-    expect(payday.budget).toBe(read.data.budget.id);
-    const budget = await mongoose.model('Budget').findById(read.data.budget.id).populate('payday');
-    expect(budget.payday.id).toBe(payday.id);
   });
 
   it('rejects an invalid firstPayDate format', async () => {

@@ -14,7 +14,7 @@ beforeAll(setupTestApp);
 afterAll(teardownTestApp);
 beforeEach(clearDatabase);
 
-const FIELDS = 'id budget name amount dueDate type category iconUrl';
+const FIELDS = 'id name amount dueDate type category iconUrl';
 const CREATE = `mutation ($input: CreateOneOffPaymentInput!) {
   createOneOffPayment(input: $input) { success oneOffPayment { ${FIELDS} } }
 }`;
@@ -52,7 +52,6 @@ describe('createOneOffPayment', () => {
     const { success, oneOffPayment } = body.data.createOneOffPayment;
     expect(success).toBe(true);
     expect(oneOffPayment).toMatchObject({
-      budget: budgetId,
       name: 'Holiday',
       amount: 250.75,
       type: 'EXPENSE',
@@ -60,8 +59,8 @@ describe('createOneOffPayment', () => {
     });
     // Days are exposed through the Date scalar, as YYYY-MM-DD
     expect(oneOffPayment.dueDate).toBe('2030-06-15');
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('oneOffPayments');
-    expect(budget.oneOffPayments.map((r: { id: string }) => r.id)).toEqual([oneOffPayment.id]);
+    const saved = await mongoose.model('OneOffPayment').find({ budget: budgetId });
+    expect(saved.map(r => r.id)).toEqual([oneOffPayment.id]);
   });
 
   it('rejects a duplicate name', async () => {
@@ -175,8 +174,8 @@ describe('batchDeleteOneOffPayments', () => {
       ids: ids.slice(0, 2)
     });
     expect(await mongoose.model('OneOffPayment').countDocuments()).toBe(1);
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('oneOffPayments');
-    expect(budget.oneOffPayments.map((r: { id: string }) => r.id)).toEqual([ids[2]]);
+    const left = await mongoose.model('OneOffPayment').find({ budget: budgetId });
+    expect(left.map(r => r.id)).toEqual([ids[2]]);
   });
 
   it('fails when any payment is missing', async () => {

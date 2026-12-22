@@ -176,26 +176,6 @@ describe('payment history', () => {
     });
   });
 
-  it('keeps the latest ones when given a limit', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    const payment = await recurring(token, budgetId, {
-      frequency: 'WEEKLY',
-      firstPaymentDate: '2030-01-07'
-    });
-    for (let i = 0; i < 3; i += 1) await pay(token, budgetId, [payment.id]);
-
-    const body = await gql(
-      `query { budget { recurringPayments { history(limit: 2) { dates } } } }`,
-      {},
-      token
-    );
-
-    expect(body.data.budget.recurringPayments[0].history).toEqual([
-      { dates: ['2030-01-21'] },
-      { dates: ['2030-01-14'] }
-    ]);
-  });
-
   it('gives one year at a time by the last date each covers, and which years it has', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const payment = await recurring(token, budgetId, { firstPaymentDate: '2030-12-31' });

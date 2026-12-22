@@ -80,24 +80,6 @@ BudgetSchema.index(
   { unique: true, partialFilterExpression: { 'calendarFeed.token': { $type: 'string' } } }
 );
 
-// What's on a budget is found through each record's own budget field, so there's only one link
-// to keep right. These fill in when populated, e.g. .populate('notes').
-const onBudget = (ref: string, { justOne = false, match = {} } = {}) => ({
-  ref,
-  localField: '_id',
-  foreignField: 'budget',
-  justOne,
-  match
-});
-
-BudgetSchema.virtual('notes', onBudget('Note'));
-BudgetSchema.virtual('oneOffPayments', onBudget('OneOffPayment'));
-BudgetSchema.virtual(
-  'recurringPayments',
-  onBudget('RecurringPayment', { match: { archivedAt: null } })
-);
-BudgetSchema.virtual('payday', onBudget('Payday', { justOne: true }));
-
 // Create and export the model using the schema
 export const Budget = mongoose.model<Budget>('Budget', BudgetSchema);
 

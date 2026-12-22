@@ -12,7 +12,7 @@ beforeAll(setupTestApp);
 afterAll(teardownTestApp);
 beforeEach(clearDatabase);
 
-const FIELDS = 'id budget body createdAt updatedAt';
+const FIELDS = 'id body createdAt updatedAt';
 const CREATE = `mutation ($input: CreateNoteInput!) { createNote(input: $input) { success note { ${FIELDS} } } }`;
 const UNKNOWN = '507f1f77bcf86cd799439011';
 
@@ -26,12 +26,12 @@ describe('createNote', () => {
     expect(body.errors).toBeUndefined();
     const { success, note } = body.data.createNote;
     expect(success).toBe(true);
-    expect(note).toMatchObject({ budget: budgetId, body: 'Buy milk' });
+    expect(note).toMatchObject({ body: 'Buy milk' });
     // Timestamps are ISO 8601 in UTC
     expect(note.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
     expect(note.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('notes');
-    expect(budget.notes.map((r: { id: string }) => r.id)).toEqual([note.id]);
+    const saved = await mongoose.model('Note').find({ budget: budgetId });
+    expect(saved.map(r => r.id)).toEqual([note.id]);
   });
 
   it('rejects a duplicate body in the same budget', async () => {
@@ -72,7 +72,6 @@ describe('reading notes', () => {
     expect(body.errors).toBeUndefined();
     const { notes } = body.data.budget;
     expect(notes.map((n: { body: string }) => n.body).sort()).toEqual(['one', 'two']);
-    expect(notes[0].budget).toBe(budgetId);
   });
 });
 
@@ -193,8 +192,6 @@ describe('deleteNote', () => {
     expect(body.errors).toBeUndefined();
     expect(body.data.deleteNote).toEqual({ success: true, deletedCount: 1, ids: [id] });
     expect(await mongoose.model('Note').countDocuments()).toBe(0);
-    const budget = await mongoose.model('Budget').findById(budgetId).populate('notes');
-    expect(budget.notes).toHaveLength(0);
   });
 
   it('returns NOTE_NOT_FOUND for an unknown id', async () => {

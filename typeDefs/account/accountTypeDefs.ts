@@ -80,11 +80,9 @@ export const accountTypeDefs = `
     iconUrl: String
     """When the balance was last typed in"""
     balanceUpdatedAt: DateTime!
-    """What moved its balance since its history started, newest first"""
+    """What moved its balance since its history started, newest first: up to 200"""
     history(
-      """The latest this many (up to 200; 50 by default)"""
-      limit: Int
-      """Every change of one year instead"""
+      """Only the changes of one year"""
       year: Int
     ): [AccountChange!]!
     """The years it has changes in, newest first, for paging through its history by year"""

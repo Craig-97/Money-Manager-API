@@ -8,7 +8,7 @@ import { noteTypeDefs } from './note';
 import { paydayTypeDefs } from './payday';
 import { reminderTypeDefs } from './reminder';
 
-// Every topic's part of the schema, merged into one
+// Every topic's part of the schema, merged into one. The app's schema:export script reads this.
 export const typeDefs = mergeTypeDefs([
   commonTypeDefs,
   userTypeDefs,

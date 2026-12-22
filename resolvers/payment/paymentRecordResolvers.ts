@@ -144,17 +144,14 @@ const yearOf = (record: Pick<RecordDocument, 'dates' | 'createdAt'>) =>
   (record.dates.at(-1) ?? record.createdAt).getUTCFullYear();
 
 /*
- * Everything that's happened to a payment, newest first: the latest `limit` of them, or all of one
- * year's. Records covering several dates go in the year of the last.
+ * Everything that's happened to a payment, newest first, or only one year of it. Records covering
+ * several dates go in the year of the last.
  */
-const history = async (
-  payment: RecurringPaymentDocument,
-  { limit, year }: { limit?: number | null; year?: number | null }
-) => {
+const history = async (payment: RecurringPaymentDocument, { year }: { year?: number | null }) => {
   if (year == null) {
     return PaymentRecord.find({ recurringPayment: payment._id })
       .sort(NEWEST_FIRST)
-      .limit(Math.min(Math.max(limit ?? 50, 1), MAX_HISTORY))
+      .limit(MAX_HISTORY)
       .exec();
   }
   // Any record with a date in the year, then only those whose last date is in it

@@ -17,7 +17,6 @@ const CREATE = `mutation ($input: CreateBudgetInput!) {
     success
     budget {
       id bankBalance monthlyIncome
-      user { id }
       oneOffPayments { name amount type category }
       recurringPayments { name }
       payday { frequency type }
@@ -28,7 +27,6 @@ const CREATE = `mutation ($input: CreateBudgetInput!) {
 const FIND = `query ($id: ID) {
   budget(id: $id) {
     id bankBalance monthlyIncome
-    user { id email }
     oneOffPayments { name amount }
     recurringPayments { name }
     notes { body }
@@ -40,7 +38,7 @@ const NOTE = `mutation ($input: CreateNoteInput!) { createNote(input: $input) { 
 
 describe('createBudget', () => {
   it('creates a budget with nested one-off payments and payday', async () => {
-    const { token, user } = await createUserWithBudget({ withBudget: false });
+    const { token } = await createUserWithBudget({ withBudget: false });
     const body = await gql(
       CREATE,
       {
@@ -67,7 +65,6 @@ describe('createBudget', () => {
     expect(budget).toMatchObject({
       bankBalance: 1500.5,
       monthlyIncome: 3000,
-      user: { id: user.id },
       oneOffPayments: [{ name: 'Holiday', amount: 400, type: 'EXPENSE', category: 'HOLIDAYS' }],
       payday: { frequency: 'MONTHLY', type: 'LAST_DAY' }
     });
@@ -192,7 +189,7 @@ describe('createBudget', () => {
 
 describe('budget queries', () => {
   it('finds a budget by its id with populated, amount-sorted children', async () => {
-    const { token, user, budgetId } = await createUserWithBudget({
+    const { token, budgetId } = await createUserWithBudget({
       budget: {
         oneOffPayments: [
           {
@@ -217,7 +214,6 @@ describe('budget queries', () => {
     expect(body.errors).toBeUndefined();
     const budget = body.data.budget;
     expect(budget.id).toBe(budgetId);
-    expect(budget.user).toMatchObject({ id: user.id, email: user.email });
     expect(budget.oneOffPayments.map((p: { name: string }) => p.name)).toEqual(['Small', 'Big']);
     expect(budget.notes).toEqual([{ body: 'Remember' }]);
     expect(budget.payday).toBeNull();

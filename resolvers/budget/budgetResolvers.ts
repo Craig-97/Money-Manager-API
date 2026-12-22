@@ -863,7 +863,6 @@ const accountsOfBudget = (budget: BudgetDocument) => {
 // What's on a budget is only loaded when a query asks for it. Each returns exec()'s promise
 // rather than the query itself: Apollo calls then() more than once, and a query runs on each call.
 const budgetFields = {
-  user: (budget: BudgetDocument) => User.findById(budget.user).exec(),
   accounts: (budget: BudgetDocument) => accountsOfBudget(budget),
   bankBalance: async (budget: BudgetDocument) => countedTotal(await accountsOfBudget(budget)),
   oneOffPayments: (budget: BudgetDocument) =>

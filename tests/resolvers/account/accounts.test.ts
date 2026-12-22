@@ -32,8 +32,7 @@ const DELETE = `mutation ($id: ID!) { deleteAccount(id: $id) { success ${BUDGET}
 const BALANCES = `mutation ($input: UpdateAccountBalancesInput!) {
   updateAccountBalances(input: $input) { success ${BUDGET} }
 }`;
-const PAYMENT =
-  'id name account paysInto history { kind balanceChange transfer { account amount } }';
+const PAYMENT = 'id name account paysInto';
 const CREATE_PAYMENT = `mutation ($input: CreateRecurringPaymentInput!) {
   createRecurringPayment(input: $input) { recurringPayment { ${PAYMENT} } }
 }`;
@@ -280,16 +279,9 @@ describe('paying into savings', () => {
       'Current account': { balance: 750 },
       'Cash ISA': { balance: 8900 }
     });
-    const history = await gql(
-      `query ($id: ID!) { recurringPayment(id: $id) { ${PAYMENT} } }`,
-      { id: topUp.id },
-      token
-    );
-    expect(history.data.recurringPayment.history[0]).toEqual({
-      kind: 'PAID',
-      balanceChange: -250,
-      transfer: { account: isa.id, amount: 250 }
-    });
+    const record = await mongoose.model('PaymentRecord').findOne({ recurringPayment: topUp.id });
+    expect(record).toMatchObject({ kind: 'PAID', balanceChange: -250, transfer: { amount: 250 } });
+    expect(String(record.transfer.account)).toBe(isa.id);
 
     const undone = await gql(
       UNPAID,
