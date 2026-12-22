@@ -8,6 +8,11 @@ import {
   createUserWithBudget,
   Variables
 } from '../../helpers';
+import { onDay } from '../../helpers/today';
+import { resetBankHolidays } from '../../../utils/payday/bankHolidays';
+
+// Lets the tests for a schedule changed partway through a cycle say what day it is
+jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
 
 beforeAll(setupTestApp);
 afterAll(teardownTestApp);
@@ -216,5 +221,98 @@ describe('setPaydayOverride', () => {
       token
     );
     expect(body.data.updatePayday.payday.overrides).toHaveLength(1);
+  });
+});
+
+describe('a schedule changed partway through a cycle', () => {
+  const UPDATE = `mutation ($id: ID!, $input: PaydayInput!) {
+    updatePayday(id: $id, input: $input) { payday { scheduleChange { on lastPayday } } }
+  }`;
+  const LAST_DAY = { frequency: 'MONTHLY', type: 'LAST_DAY' };
+  const setDay = (dayOfMonth: number) => ({ frequency: 'MONTHLY', type: 'SET_DAY', dayOfMonth });
+
+  // A budget paid on the last working day, with its cycle started on the day given
+  const startedOn = async (day: string, payday: Variables = LAST_DAY) => {
+    const { token } = await createUserWithBudget({ budget: { payday } });
+    const body = await gql(`query { budget { id payday { id } } }`, undefined, token);
+    const { budget } = body.data;
+    await mongoose.model('Budget').updateOne({ _id: budget.id }, { cycleStartedOn: new Date(day) });
+    return { token, id: budget.payday.id as string };
+  };
+
+  const change = async (
+    { token, id }: { token: string; id: string },
+    { on, input }: { on: string; input: Variables }
+  ) => {
+    const body = await onDay(on, () => gql(UPDATE, { id, input }, token));
+    expect(body.errors).toBeUndefined();
+    return body.data.updatePayday.payday.scheduleChange;
+  };
+
+  it('is null until the schedule changes', async () => {
+    const { token } = await withPayday();
+    const body = await gql(
+      `query { budget { payday { scheduleChange { on lastPayday } } } }`,
+      undefined,
+      token
+    );
+    expect(body.data.budget.payday.scheduleChange).toBeNull();
+  });
+
+  it("keeps the old schedule's last payday", async () => {
+    const budget = await startedOn('2026-11-30');
+    expect(await change(budget, { on: '2026-12-22', input: setDay(15) })).toEqual({
+      on: '2026-12-22',
+      lastPayday: '2026-11-30'
+    });
+  });
+
+  it('keeps it through more changes, on the same day or later', async () => {
+    const budget = await startedOn('2026-11-30');
+    await change(budget, { on: '2026-12-21', input: setDay(22) });
+    // The 22nd was a payday for a moment, but its cycle was never started
+    await change(budget, { on: '2026-12-22', input: setDay(20) });
+    expect(await change(budget, { on: '2026-12-22', input: LAST_DAY })).toEqual({
+      on: '2026-12-22',
+      lastPayday: '2026-11-30'
+    });
+  });
+
+  it("counts today's payday only once its cycle is started", async () => {
+    const waiting = await startedOn('2026-11-30');
+    expect(await change(waiting, { on: '2026-12-31', input: setDay(15) })).toMatchObject({
+      lastPayday: '2026-11-30'
+    });
+    const started = await startedOn('2026-12-31');
+    expect(await change(started, { on: '2026-12-31', input: setDay(15) })).toMatchObject({
+      lastPayday: '2026-12-31'
+    });
+  });
+
+  it('keeps a payday whose cycle is still to be started, so its pay is still asked about', async () => {
+    const budget = await startedOn('2026-10-30');
+    expect(await change(budget, { on: '2026-12-02', input: setDay(15) })).toMatchObject({
+      lastPayday: '2026-11-30'
+    });
+  });
+
+  it('finds a yearly payday most of a year back', async () => {
+    const budget = await startedOn('2026-01-30', {
+      frequency: 'ANNUAL',
+      type: 'LAST_DAY',
+      firstPayDate: '2026-01-30'
+    });
+    expect(await change(budget, { on: '2026-12-22', input: LAST_DAY })).toMatchObject({
+      lastPayday: '2026-01-30'
+    });
+  });
+
+  it('uses the start of the cycle when the bank holidays are missing', async () => {
+    // St Andrew's Day moves Scotland's payday from Mon 30 to Fri 27 Nov; the tests have no list
+    resetBankHolidays();
+    const budget = await startedOn('2026-11-27', { ...LAST_DAY, bankHolidayRegion: 'SCOTLAND' });
+    expect(await change(budget, { on: '2026-12-22', input: setDay(15) })).toMatchObject({
+      lastPayday: '2026-11-27'
+    });
   });
 });

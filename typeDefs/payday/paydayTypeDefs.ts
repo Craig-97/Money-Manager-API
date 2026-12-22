@@ -15,6 +15,14 @@ export const paydayTypeDefs = `
     date: Date!
   }
 
+  """The last change to the schedule, which gives paydays from that day on"""
+  type PaydayScheduleChange {
+    """The day it changed, YYYY-MM-DD"""
+    on: Date!
+    """The latest payday before the change, which the cycle then carried on from, YYYY-MM-DD"""
+    lastPayday: Date!
+  }
+
   type Payday {
     id: ID!
     frequency: PayFrequency!
@@ -32,6 +40,8 @@ export const paydayTypeDefs = `
     bankHolidayRegion: BankHolidayRegion
     """Paydays moved for one date only, soonest first"""
     overrides: [PaydayOverride!]!
+    """Null when the schedule hasn't changed since setup"""
+    scheduleChange: PaydayScheduleChange
   }
 
   """How someone is paid. Set up with the budget, and replaced whole when it changes."""
@@ -57,6 +67,7 @@ export const paydayTypeDefs = `
   }
 
   type Mutation {
+    """Changes the schedule from the next payday; the current cycle keeps its start"""
     updatePayday(id: ID!, input: PaydayInput!): PaydayResponse!
     """Moves one payday to another day, or puts it back"""
     setPaydayOverride(

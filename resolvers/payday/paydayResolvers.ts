@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import { checkAuth } from '../../middleware/isAuth';
+import { Budget } from '../../models/budget/Budget';
 import { Payday } from '../../models/payday/Payday';
 import type { PaydayInput } from '../../types/payday/paydayTypes';
 import {
@@ -12,7 +13,10 @@ import {
   addDays,
   toIsoDay
 } from '../../utils';
+import { changeScheduleToday } from '../../utils/payday';
 
+// Changes the schedule from the next payday. The current cycle keeps its start: applied to the past,
+// a new schedule could give a payday that never came, and ask for a cycle to be started for it.
 const updatePayday = async (
   _: unknown,
   { id, input }: { id: string; input: PaydayInput },
@@ -22,7 +26,10 @@ const updatePayday = async (
   const currentPayday = await ownDocumentOrThrow(Payday, { id, req, notFound: PAYDAY_NOT_FOUND });
   input = parseInput(paydayInput, input);
 
-  Object.assign(currentPayday, input).increment();
+  const budget = await Budget.findById(currentPayday.budget).select({ cycleStartedOn: 1 });
+  const scheduleChange = await changeScheduleToday(currentPayday, budget ?? {});
+
+  Object.assign(currentPayday, input, { scheduleChange }).increment();
   await currentPayday.save();
 
   return { payday: currentPayday, success: true };
