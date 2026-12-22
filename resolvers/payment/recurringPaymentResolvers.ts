@@ -3,7 +3,7 @@ import type { Types } from 'mongoose';
 import { PaymentType } from '../../constants/payment/paymentType';
 import { NoteRepeat } from '../../constants/note/noteRepeat';
 import { RATE_ENDS_USUAL_DAYS } from '../../constants/reminder';
-import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
+import { checkAuth, checkBudgetAccess, holdBudget } from '../../middleware/isAuth';
 import { IN_USE, RecurringPayment } from '../../models/payment/RecurringPayment';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
 import { Note } from '../../models/note/Note';
@@ -53,9 +53,9 @@ const createRecurringPayment = async (
 ) => {
   checkAuth(req);
   const { budgetId, ...payment } = parseInput(newRecurring, input);
-  await checkBudgetAccess(budgetId, req);
 
   return withTransaction(async session => {
+    await holdBudget(budgetId, req, session);
     // Check if payment with same name exists
     await validateUniqueName(payment.name, { budgetId, session });
     const accounts = await accountsOf(budgetId, session);
@@ -116,9 +116,6 @@ const updateRecurringPayment = async (
     input.renewalReminder = { off: false, days: null };
   }
 
-  if (input.name)
-    await validateUniqueName(input.name, { budgetId: payment.budget, excludeId: payment._id });
-
   // The renewal rules span fields the update may leave alone, so they're checked on the result
   parseInput(updatedRecurring, { ...payment.toObject(), ...input });
   // As do the rules for its accounts: becoming income or a debt stops it moving money to another
@@ -150,6 +147,15 @@ const updateRecurringPayment = async (
   }
 
   return withTransaction(async session => {
+    if (input.name) {
+      await holdBudget(payment.budget, req, session);
+      await validateUniqueName(input.name, {
+        budgetId: payment.budget,
+        session,
+        excludeId: payment._id
+      });
+    }
+
     // A debt's balance only gets a new date, and a record, when it's actually set to something
     // else. null stops tracking it; its records stay as the payment's history.
     const { debt, ...fields } = input;

@@ -151,6 +151,39 @@ const ACTIONS: [string, string | null, (token: string) => Request | Promise<Requ
     }
   ],
   [
+    'overpaying a debt',
+    'DEBT_BALANCE_CHANGED',
+    async token => {
+      const { budgetId, recurring } = await setUpBudget(token);
+      return [
+        `mutation ($input: LogDebtOverpaymentInput!) { logDebtOverpayment(input: $input) { success } }`,
+        { input: { budgetId, recurringPaymentId: recurring.Card, amount: 100, balance: 900 } }
+      ];
+    }
+  ],
+  [
+    'adding an account',
+    'ACCOUNT_EXISTS',
+    async token => {
+      const { budgetId } = await setUpBudget(token);
+      return [
+        `mutation ($input: CreateAccountInput!) { createAccount(input: $input) { success } }`,
+        { input: { budgetId, name: 'Bills', kind: 'SPENDING', balance: 10, paidInto: true } }
+      ];
+    }
+  ],
+  [
+    'editing a one-off payment',
+    null,
+    async token => {
+      const { oneOffs } = await setUpBudget(token);
+      return [
+        `mutation ($id: ID!, $input: UpdateOneOffPaymentInput!) { updateOneOffPayment(id: $id, input: $input) { success } }`,
+        { id: oneOffs.Gift, input: { name: 'Present', amount: 55 } }
+      ];
+    }
+  ],
+  [
     'deleting recurring payments',
     'RECURRING_PAYMENTS_NOT_FOUND',
     async token => {

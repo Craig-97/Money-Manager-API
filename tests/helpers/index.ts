@@ -105,6 +105,15 @@ export const payingNext = async (ids: string[]) => {
   }));
 };
 
+/* What a debt owes, which the app sends with an overpayment */
+export const owedOn = async (id: string) =>
+  (
+    await mongoose
+      .model('RecurringPayment')
+      .findById(id)
+      .lean<{ debt?: { balance: number } | null }>()
+  )?.debt?.balance ?? 0;
+
 /* What the app sends to skip recurring payments: the same as paying, each id with its next date */
 export const skippingNext = payingNext;
 

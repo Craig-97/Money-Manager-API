@@ -7,8 +7,8 @@ import { PAYMENT_EXISTS } from '../../errors';
 
 // No two payments in a budget, one-off or recurring, share a name, whatever the case. excludeId is
 // the payment being renamed, which can keep its own. The unique indexes on each kind of payment
-// are the last word for two at the same moment; this is what gives the usual answer, and the only
-// check across the two kinds.
+// back this up, but this is what gives the usual answer, and the only check across the two kinds,
+// so it runs in a transaction that holds the budget (holdBudget).
 export const validateUniqueName = async (
   name: string,
   {
@@ -54,9 +54,11 @@ export const validateUniqueName = async (
 // it's caught here, before the database refuses it
 const { compare } = new Intl.Collator('en', { sensitivity: 'accent' });
 
-// A name that appears twice in a list of payments being added together, if there is one
+export const isSameName = (a: string, b: string) => compare(a, b) === 0;
+
+// A name that appears twice in a list being added together, if there is one
 export const firstRepeatedName = (names: string[]) =>
-  [...names].sort(compare).find((name, i, sorted) => i > 0 && !compare(name, sorted[i - 1])) ??
+  [...names].sort(compare).find((name, i, sorted) => i > 0 && isSameName(name, sorted[i - 1])) ??
   null;
 
 // Saves a payment, answering a clash with another payment's name as the check above does. That is

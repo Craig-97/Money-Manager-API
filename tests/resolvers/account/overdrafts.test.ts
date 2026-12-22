@@ -364,7 +364,7 @@ describe('overdrawn balances: paying', () => {
     });
     const over = await gql(
       OVERPAY,
-      { input: { budgetId, recurringPaymentId: card, amount: 100 } },
+      { input: { budgetId, recurringPaymentId: card, amount: 100, balance: 500 } },
       token
     );
     expect(over.errors).toBeUndefined();

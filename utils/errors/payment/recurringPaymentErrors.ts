@@ -31,6 +31,13 @@ export const OVERPAYMENT_TOO_LARGE = () =>
     extensions: { code: 'BAD_USER_INPUT', field: 'amount' }
   });
 
+// An overpayment says what the debt owed when it was made. It's changed since, e.g. the same request
+// has already gone through.
+export const DEBT_BALANCE_CHANGED = () =>
+  new GraphQLError("This debt's balance has changed since you opened it. Refresh and try again.", {
+    extensions: { code: 'DEBT_BALANCE_CHANGED' }
+  });
+
 // The app asked to pay a date after the payment's next one: what it showed is out of date
 export const PAYMENT_DATE_CHANGED = () =>
   new GraphQLError(

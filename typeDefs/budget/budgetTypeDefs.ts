@@ -136,6 +136,11 @@ export const budgetTypeDefs = `
     recurringPaymentId: ID!
     """Paid on top of the usual payments; no more than is left to pay"""
     amount: Float!
+    """
+    The debt's balance as the app has it. If it's changed since, nothing is paid, so sending the
+    same request twice pays once.
+    """
+    balance: Float!
   }
 
   """A recurring payment with dates left over from the last cycle, and what happened to them"""

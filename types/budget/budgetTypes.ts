@@ -65,6 +65,7 @@ export interface LogDebtOverpaymentInput {
   budgetId: string;
   recurringPaymentId: string;
   amount: number;
+  balance: number;
 }
 
 export interface StartPaydayCycleInput {

@@ -1,4 +1,5 @@
 import {
+  owedOn,
   setupTestApp,
   teardownTestApp,
   clearDatabase,
@@ -197,7 +198,12 @@ describe('payment changes reply with just the payments they changed', () => {
     const { ctx, result } = await compare(
       'logDebtOverpayment',
       'LogDebtOverpaymentInput',
-      ({ budgetId, recurring }) => ({ budgetId, recurringPaymentId: recurring[0], amount: 100 }),
+      async ({ budgetId, recurring }) => ({
+        budgetId,
+        recurringPaymentId: recurring[0],
+        amount: 100,
+        balance: await owedOn(recurring[0])
+      }),
       { selection: CHANGED_RECURRING }
     );
     expect(result.changedRecurringPayments).toHaveLength(1);

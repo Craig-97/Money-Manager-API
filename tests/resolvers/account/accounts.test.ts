@@ -766,7 +766,7 @@ describe('spending accounts', () => {
     const car = loan.data.createRecurringPayment.recurringPayment;
     const over = await gql(
       OVERPAY,
-      { input: { budgetId, recurringPaymentId: car.id, amount: 100 } },
+      { input: { budgetId, recurringPaymentId: car.id, amount: 100, balance: 5000 } },
       token
     );
     expect(over.errors).toBeUndefined();
@@ -774,6 +774,43 @@ describe('spending accounts', () => {
       'Current account': { balance: 1000 },
       'Joint bills': { balance: 2005 }
     });
+  });
+});
+
+describe('account names', () => {
+  const add = (token: string, budgetId: string, name: string) =>
+    gql(CREATE, { input: { budgetId, name, kind: 'SAVINGS', balance: 10 } }, token);
+
+  it('refuses one that is taken, ignoring case, when adding, renaming or setting up', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const created = await add(token, budgetId, 'Cash ISA');
+    expect(errorCode(await add(token, budgetId, 'cash isa'))).toBe('ACCOUNT_EXISTS');
+    await add(token, budgetId, 'Holidays');
+    const { id } = created.data.createAccount.account;
+    expect(errorCode(await gql(UPDATE, { id, input: { name: 'HOLIDAYS' } }, token))).toBe(
+      'ACCOUNT_EXISTS'
+    );
+
+    const fresh = await createUserWithBudget({ withBudget: false });
+    const input = {
+      bankBalance: 1,
+      monthlyIncome: 1,
+      accounts: [{ key: 'a', name: 'current account', kind: 'SPENDING', balance: 1 }]
+    };
+    const setup = `mutation ($input: CreateBudgetInput!) { createBudget(input: $input) { success } }`;
+    expect(errorCode(await gql(setup, { input }, fresh.token))).toBe('ACCOUNT_EXISTS');
+    expect(await mongoose.model('Budget').countDocuments({ user: fresh.user.id })).toBe(0);
+  });
+
+  it('lets an account keep its own name or change its case, and another budget use it', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const created = await add(token, budgetId, 'Cash ISA');
+    const { id } = created.data.createAccount.account;
+    for (const name of ['Cash ISA', 'Cash Isa']) {
+      expect((await gql(UPDATE, { id, input: { name } }, token)).errors).toBeUndefined();
+    }
+    const other = await createUserWithBudget();
+    expect((await add(other.token, other.budgetId, 'Cash ISA')).errors).toBeUndefined();
   });
 });
 
