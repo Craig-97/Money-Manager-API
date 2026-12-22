@@ -60,7 +60,11 @@ describe('budget setup with the same payment name twice', () => {
       'a one-off and a recurring',
       { oneOffPayments: [oneOff('Gym')], recurringPayments: [recurring('Gym')] }
     ],
-    ['names that differ in case', { recurringPayments: [recurring('Gym'), recurring('GYM')] }]
+    ['names that differ in case', { recurringPayments: [recurring('Gym'), recurring('GYM')] }],
+    [
+      'an accent typed two ways',
+      { oneOffPayments: [oneOff('Caf\u00e9'), oneOff('Rent'), oneOff('Cafe\u0301')] }
+    ]
   ])('refuses %s, saving nothing', async (_, payments) => {
     const { token } = await createUserWithBudget({ withBudget: false });
     const body = await setup(token, payments);
@@ -74,8 +78,8 @@ describe('budget setup with the same payment name twice', () => {
   it('accepts different names', async () => {
     const { token } = await createUserWithBudget({ withBudget: false });
     const body = await setup(token, {
-      oneOffPayments: [oneOff('Gym')],
-      recurringPayments: [recurring('Rent'), recurring('Gym membership')]
+      oneOffPayments: [oneOff('Gym'), oneOff('Cafe')],
+      recurringPayments: [recurring('Rent'), recurring('Gym membership'), recurring('Café')]
     });
 
     expect(body.errors).toBeUndefined();

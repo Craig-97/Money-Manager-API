@@ -50,17 +50,14 @@ export const validateUniqueName = async (
   }
 };
 
-// The first name that appears twice in a list of payments being added together, as the unique name
-// rule sees it
-export const firstRepeatedName = (names: string[]) => {
-  const seen = new Set<string>();
-  for (const name of names) {
-    const key = name.toLocaleLowerCase('en');
-    if (seen.has(key)) return name;
-    seen.add(key);
-  }
-  return null;
-};
+// Compares names as the unique indexes do (CASE_INSENSITIVE_COLLATION), so however a name is typed
+// it's caught here, before the database refuses it
+const { compare } = new Intl.Collator('en', { sensitivity: 'accent' });
+
+// A name that appears twice in a list of payments being added together, if there is one
+export const firstRepeatedName = (names: string[]) =>
+  [...names].sort(compare).find((name, i, sorted) => i > 0 && !compare(name, sorted[i - 1])) ??
+  null;
 
 // Saves a payment, answering a clash with another payment's name as the check above does. That is
 // what two requests for one name at the same moment come to: both pass the check, and the unique
