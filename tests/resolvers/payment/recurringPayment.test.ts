@@ -15,7 +15,7 @@ afterAll(teardownTestApp);
 beforeEach(clearDatabase);
 
 const FIELDS =
-  'id name amount category frequency type firstPaymentDate lastPaymentDate renewalDate dueReminder { off days } renewalReminder { off days } budget iconUrl';
+  'id name amount category frequency type firstPaymentDate lastPaymentDate renewalDate dueReminder { off days } renewalReminder { off days } iconUrl';
 const CREATE = `mutation ($input: CreateRecurringPaymentInput!) {
   createRecurringPayment(input: $input) { success recurringPayment { ${FIELDS} } }
 }`;
@@ -59,10 +59,9 @@ describe('createRecurringPayment', () => {
       category: 'SUBSCRIPTIONS',
       frequency: 'MONTHLY',
       type: 'EXPENSE',
-      budget: budgetId,
       lastPaymentDate: null
     });
-    // Date fields are exposed through GraphQL String, which serializes as epoch milliseconds
+    // Days are exposed through the Date scalar, as YYYY-MM-DD
     expect(recurringPayment.firstPaymentDate).toBe('2030-01-01');
     const saved = await mongoose.model('RecurringPayment').find({ budget: budgetId });
     expect(saved.map(r => r.id)).toEqual([recurringPayment.id]);
@@ -194,8 +193,7 @@ describe('updateRecurringPayment', () => {
       name: 'Edit me',
       amount: 55,
       frequency: 'ANNUALLY',
-      type: 'EXPENSE',
-      budget: budgetId
+      type: 'EXPENSE'
     });
   });
 

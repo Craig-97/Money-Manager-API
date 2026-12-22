@@ -14,7 +14,7 @@ beforeAll(setupTestApp);
 afterAll(teardownTestApp);
 beforeEach(clearDatabase);
 
-const FIELDS = 'id budget name amount dueDate type category iconUrl';
+const FIELDS = 'id name amount dueDate type category iconUrl';
 const CREATE = `mutation ($input: CreateOneOffPaymentInput!) {
   createOneOffPayment(input: $input) { success oneOffPayment { ${FIELDS} } }
 }`;
@@ -52,7 +52,6 @@ describe('createOneOffPayment', () => {
     const { success, oneOffPayment } = body.data.createOneOffPayment;
     expect(success).toBe(true);
     expect(oneOffPayment).toMatchObject({
-      budget: budgetId,
       name: 'Holiday',
       amount: 250.75,
       type: 'EXPENSE',

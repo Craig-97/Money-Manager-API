@@ -12,7 +12,7 @@ beforeAll(setupTestApp);
 afterAll(teardownTestApp);
 beforeEach(clearDatabase);
 
-const FIELDS = 'id budget body createdAt updatedAt';
+const FIELDS = 'id body createdAt updatedAt';
 const CREATE = `mutation ($input: CreateNoteInput!) { createNote(input: $input) { success note { ${FIELDS} } } }`;
 const UNKNOWN = '507f1f77bcf86cd799439011';
 
@@ -26,7 +26,7 @@ describe('createNote', () => {
     expect(body.errors).toBeUndefined();
     const { success, note } = body.data.createNote;
     expect(success).toBe(true);
-    expect(note).toMatchObject({ budget: budgetId, body: 'Buy milk' });
+    expect(note).toMatchObject({ body: 'Buy milk' });
     // Timestamps are ISO 8601 in UTC
     expect(note.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
     expect(note.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
@@ -72,7 +72,6 @@ describe('reading notes', () => {
     expect(body.errors).toBeUndefined();
     const { notes } = body.data.budget;
     expect(notes.map((n: { body: string }) => n.body).sort()).toEqual(['one', 'two']);
-    expect(notes[0].budget).toBe(budgetId);
   });
 });
 

@@ -12,7 +12,6 @@ export const recurringPaymentTypeDefs = `
 
   type RecurringPayment {
     id: ID!
-    budget: ID!
     name: String!
     amount: Float!
     category: PaymentCategory!

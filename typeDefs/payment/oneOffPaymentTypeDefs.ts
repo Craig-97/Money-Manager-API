@@ -2,7 +2,6 @@
 export const oneOffPaymentTypeDefs = `
   type OneOffPayment {
     id: ID!
-    budget: ID!
     name: String!
     amount: Float!
     dueDate: Date!

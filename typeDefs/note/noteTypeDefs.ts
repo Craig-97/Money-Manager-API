@@ -8,7 +8,6 @@ export const noteTypeDefs = `
 
   type Note {
     id: ID!
-    budget: ID!
     body: String!
     color: NoteColor!
     """A day the note is about, e.g. an MOT"""
