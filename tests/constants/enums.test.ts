@@ -1,9 +1,9 @@
-import type { GraphQLEnumType } from 'graphql';
+import { parse, buildASTSchema, GraphQLEnumType } from 'graphql';
 import { PaymentType } from '../../constants/payment/paymentType';
 import { PaymentCategory } from '../../constants/payment';
 import { BankHolidayRegion, Weekday } from '../../constants/payday';
 import { enumValues, gqlEnum } from '../../utils/helpers/enumHelpers';
-import { schema } from '../../schema';
+import { typeDefs } from '../../typeDefs';
 
 describe('enums', () => {
   it('lists the values of an enum object', () => {
@@ -17,6 +17,8 @@ describe('enums', () => {
   });
 
   it('exposes the same values in the GraphQL schema as the models validate against', () => {
+    const schema = buildASTSchema(typeDefs as ReturnType<typeof parse>);
+
     const schemaValues = (name: string) =>
       (schema.getType(name) as GraphQLEnumType).getValues().map(value => value.name);
 
@@ -27,6 +29,8 @@ describe('enums', () => {
   });
 
   it('shares one category list between one-off and recurring payments', () => {
+    const schema = buildASTSchema(typeDefs as ReturnType<typeof parse>);
+
     expect(schema.getType('OneOffPaymentCategory')).toBeUndefined();
     expect(schema.getType('RecurringPaymentCategory')).toBeUndefined();
   });
