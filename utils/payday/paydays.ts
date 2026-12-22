@@ -1,4 +1,4 @@
-import type { Payday, PaydayOverride } from '../../models/payday/Payday';
+import type { Payday, PaydayOverride, PaydayScheduleChange } from '../../models/payday/Payday';
 import { PayFrequency, PaydayType } from '../../constants/payday';
 import { DAY_MS, addDays, dayInMonth, fromIsoDay, toIsoDay } from '../dates/recurrence';
 
@@ -10,6 +10,7 @@ import { DAY_MS, addDays, dayInMonth, fromIsoDay, toIsoDay } from '../dates/recu
 
 type PaydayRule = Pick<Payday, 'frequency' | 'type' | 'dayOfMonth' | 'weekday' | 'firstPayDate'> & {
   overrides?: readonly PaydayOverride[];
+  scheduleChange?: PaydayScheduleChange;
 };
 
 // Bank holidays as 'YYYY-MM-DD'
@@ -93,14 +94,20 @@ const weeklyPaydays = (rule: PaydayRule, holidays: BankHolidays, from: Date, to:
   return paydays;
 };
 
-// Paydays around `from` to `to` and a little either side, with the ones the user moved moved
+/*
+ * Paydays around `from` to `to` and a little either side, with the ones the user moved moved. Once
+ * the schedule has changed, those before the change are left out, but for the one just before it.
+ */
 const paydaysAround = (rule: PaydayRule, holidays: BankHolidays, from: Date, to: Date) => {
   const usual =
     rule.frequency in DAYS_BETWEEN
       ? weeklyPaydays(rule, holidays, from, to)
       : monthlyPaydays(rule, holidays, from, to);
   const moves = new Map((rule.overrides ?? []).map(item => [item.for, item.date]));
-  return [...new Set(usual.map(date => moves.get(toIsoDay(date)) ?? toIsoDay(date)))].sort();
+  const dates = usual.map(date => moves.get(toIsoDay(date)) ?? toIsoDay(date));
+  const change = rule.scheduleChange;
+  const kept = change ? [change.lastPayday, ...dates.filter(date => date >= change.on)] : dates;
+  return [...new Set(kept)].sort();
 };
 
 // Every payday from `from` up to and including `to`, as 'YYYY-MM-DD'

@@ -1019,6 +1019,53 @@
       "from": "2026-11-01",
       "to": "2026-12-31",
       "expect": ["2026-11-30", "2026-12-31"]
+    },
+    {
+      "name": "a new schedule leaves out its paydays before the change",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 15,
+        "scheduleChange": {
+          "on": "2026-12-22",
+          "lastPayday": "2026-11-27"
+        }
+      },
+      "holidays": "scotland",
+      "from": "2026-11-01",
+      "to": "2027-02-28",
+      "expect": ["2026-11-27", "2027-01-15", "2027-02-15"]
+    },
+    {
+      "name": "a new schedule sets the next payday straight away",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "LAST_DAY",
+        "scheduleChange": {
+          "on": "2026-12-22",
+          "lastPayday": "2026-11-24"
+        }
+      },
+      "holidays": "scotland",
+      "from": "2026-11-01",
+      "to": "2027-01-31",
+      "expect": ["2026-11-24", "2026-12-31", "2027-01-29"]
+    },
+    {
+      "name": "a new schedule with a payday on the day it changed",
+      "rule": {
+        "frequency": "MONTHLY",
+        "type": "SET_DAY",
+        "dayOfMonth": 22,
+        "scheduleChange": {
+          "on": "2026-12-22",
+          "lastPayday": "2026-11-27"
+        }
+      },
+      "holidays": "none",
+      "from": "2026-11-01",
+      "to": "2027-01-31",
+      "expect": ["2026-11-27", "2026-12-22", "2027-01-22"]
     }
   ],
   "pendingInterest": [

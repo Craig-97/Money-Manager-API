@@ -8,6 +8,13 @@ export interface PaydayOverride {
   date: string;
 }
 
+// The last time the schedule itself changed: `on` is the day it did, `lastPayday` the latest payday
+// before that. The new schedule only gives paydays from `on`, so it can't add one that never came.
+export interface PaydayScheduleChange {
+  on: string;
+  lastPayday: string;
+}
+
 export interface Payday {
   frequency: PayFrequency;
   type: PaydayType;
@@ -16,6 +23,7 @@ export interface Payday {
   firstPayDate?: string;
   bankHolidayRegion?: BankHolidayRegion;
   overrides: PaydayOverride[];
+  scheduleChange?: PaydayScheduleChange;
   budget: Types.ObjectId;
 }
 
@@ -66,6 +74,7 @@ const PaydaySchema = new Schema<Payday>({
     type: [new Schema({ for: isoDate, date: isoDate }, { _id: false })],
     default: []
   },
+  scheduleChange: new Schema({ on: isoDate, lastPayday: isoDate }, { _id: false }),
   budget: {
     type: Schema.Types.ObjectId,
     ref: 'Budget',

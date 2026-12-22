@@ -62,6 +62,7 @@ interface Rules {
       weekday?: Weekday;
       firstPayDate?: string;
       overrides?: { for: string; date: string }[];
+      scheduleChange?: { on: string; lastPayday: string };
     };
     holidays: string;
     from: string;
