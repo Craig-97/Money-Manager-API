@@ -1,8 +1,12 @@
 import type { ClientSession, Document, Model, Types } from 'mongoose';
 import { Account } from '../../models/account/Account';
+import type { OneOffPaymentDocument } from '../../models/payment/OneOffPayment';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
-import { PAID_INTO_ACCOUNT_MISSING, roundPence } from '../../utils';
+import { PaymentRecordKind } from '../../constants/payment/paymentRecordKind';
+import { PaymentType } from '../../constants/payment/paymentType';
+import { PAID_INTO_ACCOUNT_MISSING, roundPence, ukDay } from '../../utils';
 import { addInterestDue } from '../account/accountResolvers';
+import { snapshotOf } from './paymentRecordResolvers';
 
 type AccountId = Types.ObjectId | string | null | undefined;
 type AccountDocument = InstanceType<typeof Account>;
@@ -100,3 +104,35 @@ export class Writes {
     }
   }
 }
+
+/* What paying a payment does to the bank balance: money out comes off, money in goes on */
+export const balanceChange = (payment: { amount: number; type: string }) =>
+  payment.type === PaymentType.INCOME ? payment.amount : -payment.amount;
+
+/*
+ * Marks a one-off paid on its due date, or today, taking it off its account. Without
+ * `changeBalance` the balance already allows for it, so the account is left alone.
+ */
+export const payOneOff = async (
+  payment: OneOffPaymentDocument,
+  { changeBalance, writes }: { changeBalance: boolean; writes: Writes }
+) => {
+  const change = changeBalance ? balanceChange(payment) : 0;
+  const account = changeBalance ? writes.accountFor(payment.account) : undefined;
+  writes.add(
+    new PaymentRecord({
+      budget: payment.budget,
+      oneOffPayment: payment._id,
+      payment: snapshotOf(payment),
+      kind: PaymentRecordKind.PAID,
+      dates: [payment.dueDate ?? ukDay()],
+      balanceChange: change,
+      account
+    })
+  );
+  payment.paidAt = new Date();
+  payment.balanceChange = change;
+  payment.increment();
+  writes.save(payment);
+  await writes.move(account, change);
+};

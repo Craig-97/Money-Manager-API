@@ -58,15 +58,10 @@ const namesIn = async (model: 'OneOffPayment' | 'RecurringPayment') =>
 describe('budget setup with the same payment name twice', () => {
   it.each([
     ['two recurring', { recurringPayments: [recurring('Gym'), recurring('Gym')] }],
-    ['two one-off', { oneOffPayments: [oneOff('Gym'), oneOff('Gym')] }],
-    [
-      'a one-off and a recurring',
-      { oneOffPayments: [oneOff('Gym')], recurringPayments: [recurring('Gym')] }
-    ],
     ['names that differ in case', { recurringPayments: [recurring('Gym'), recurring('GYM')] }],
     [
       'an accent typed two ways',
-      { oneOffPayments: [oneOff('Caf\u00e9'), oneOff('Rent'), oneOff('Cafe\u0301')] }
+      { recurringPayments: [recurring('Caf\u00e9'), recurring('Rent'), recurring('Cafe\u0301')] }
     ]
   ])('refuses %s, saving nothing', async (_, payments) => {
     const { token } = await createUserWithBudget({ withBudget: false });
@@ -76,6 +71,17 @@ describe('budget setup with the same payment name twice', () => {
     expect(await mongoose.model('Budget').countDocuments()).toBe(0);
     expect(await mongoose.model('RecurringPayment').countDocuments()).toBe(0);
     expect(await mongoose.model('OneOffPayment').countDocuments()).toBe(0);
+  });
+
+  it('accepts one-offs with a name in use', async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    const body = await setup(token, {
+      oneOffPayments: [oneOff('Gym'), oneOff('gym')],
+      recurringPayments: [recurring('Gym')]
+    });
+
+    expect(body.errors).toBeUndefined();
+    expect(await namesIn('OneOffPayment')).toHaveLength(2);
   });
 
   it('accepts different names', async () => {
@@ -95,64 +101,45 @@ describe('creating a payment with a name in use', () => {
     expect((await makeRecurring(token, budgetId, 'Gym')).errors).toBeUndefined();
 
     expect(errorCode(await makeRecurring(token, budgetId, 'gym'))).toBe('PAYMENT_EXISTS');
-    expect(errorCode(await makeOneOff(token, budgetId, 'GYM'))).toBe('PAYMENT_EXISTS');
     expect(await namesIn('RecurringPayment')).toEqual(['Gym']);
   });
 
   it('refuses a rename to a name in use, ignoring case', async () => {
     const { token, budgetId } = await createUserWithBudget();
     await makeRecurring(token, budgetId, 'Gym');
-    await makeOneOff(token, budgetId, 'Holiday');
-    const { _id } = (await mongoose.model('OneOffPayment').findOne())!;
+    await makeRecurring(token, budgetId, 'Holiday');
+    const { _id } = (await mongoose.model('RecurringPayment').findOne({ name: 'Holiday' }))!;
 
-    const body = await gql(UPDATE_ONE_OFF, { id: String(_id), input: { name: 'gym' } }, token);
+    const body = await gql(UPDATE_RECURRING, { id: String(_id), input: { name: 'gym' } }, token);
     expect(errorCode(body)).toBe('PAYMENT_EXISTS');
   });
 
-  it.each([
-    ['recurring', makeRecurring, 'RecurringPayment'],
-    ['one-off', makeOneOff, 'OneOffPayment']
-  ] as const)(
-    'answers overlapping %s creates of one name with the usual error',
-    async (_, make, model) => {
-      const { token, budgetId } = await createUserWithBudget();
-      const results = await Promise.all([
-        make(token, budgetId, 'Gym'),
-        make(token, budgetId, 'Gym'),
-        make(token, budgetId, 'gym')
-      ]);
+  it('lets one-offs share a name with each other and with a recurring payment', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const bodies = [
+      await makeOneOff(token, budgetId, 'Tesco'),
+      await makeOneOff(token, budgetId, 'tesco'),
+      await makeRecurring(token, budgetId, 'Tesco'),
+      await makeOneOff(token, budgetId, 'Holiday')
+    ];
+    const { _id } = (await mongoose.model('OneOffPayment').findOne({ name: 'Holiday' }))!;
+    bodies.push(await gql(UPDATE_ONE_OFF, { id: String(_id), input: { name: 'Tesco' } }, token));
 
-      expect(results.filter(body => body.errors === undefined)).toHaveLength(1);
-      expect(results.map(errorCode).filter(Boolean)).toEqual(['PAYMENT_EXISTS', 'PAYMENT_EXISTS']);
-      expect(await mongoose.model(model).countDocuments()).toBe(1);
-    }
-  );
+    expect(bodies.map(errorCode)).toEqual(Array(5).fill(undefined));
+    expect(await namesIn('OneOffPayment')).toEqual(['Tesco', 'Tesco', 'tesco']);
+  });
 
-  it('lets only one of a one-off and a recurring payment have a name when added together', async () => {
+  it('answers overlapping creates of one name with the usual error', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const results = await Promise.all([
-      makeOneOff(token, budgetId, 'Gym'),
+      makeRecurring(token, budgetId, 'Gym'),
+      makeRecurring(token, budgetId, 'Gym'),
       makeRecurring(token, budgetId, 'gym')
     ]);
 
-    expect(results.map(errorCode).filter(Boolean)).toEqual(['PAYMENT_EXISTS']);
-    expect([
-      ...(await namesIn('OneOffPayment')),
-      ...(await namesIn('RecurringPayment'))
-    ]).toHaveLength(1);
-  });
-
-  it('lets only one of a one-off and a recurring payment be renamed to a name together', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    await makeOneOff(token, budgetId, 'Holiday');
-    await makeRecurring(token, budgetId, 'Gym');
-    const idIn = async (model: string) => String((await mongoose.model(model).findOne())!._id);
-    const results = await Promise.all([
-      gql(UPDATE_ONE_OFF, { id: await idIn('OneOffPayment'), input: { name: 'Same' } }, token),
-      gql(UPDATE_RECURRING, { id: await idIn('RecurringPayment'), input: { name: 'same' } }, token)
-    ]);
-
-    expect(results.map(errorCode).filter(Boolean)).toEqual(['PAYMENT_EXISTS']);
+    expect(results.filter(body => body.errors === undefined)).toHaveLength(1);
+    expect(results.map(errorCode).filter(Boolean)).toEqual(['PAYMENT_EXISTS', 'PAYMENT_EXISTS']);
+    expect(await mongoose.model('RecurringPayment').countDocuments()).toBe(1);
   });
 
   it('lets another budget use the name', async () => {

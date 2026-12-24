@@ -1,6 +1,23 @@
 import mongoose from 'mongoose';
+import { OneOffPayment } from '../models/payment/OneOffPayment';
 import { logger } from '../utils/logger';
 import { connectionString } from './connectionString';
+
+/*
+ * One-offs can share a name now, but a database from before still has the unique index that stopped
+ * them, as Mongoose only adds indexes. Can go once it has run on live.
+ */
+export const dropOneOffNameIndex = async () => {
+  try {
+    const indexes = await OneOffPayment.collection.indexes();
+    if (!indexes.some(index => index.name === 'budget_name_unique')) return;
+    await OneOffPayment.collection.dropIndex('budget_name_unique');
+    logger.info("Dropped the one-off payments' unique name index");
+  } catch (err) {
+    // The app still works without this, short of repeating a one-off's name
+    logger.error({ err }, "Couldn't drop the one-off payments' unique name index");
+  }
+};
 
 // Rejects when the database can't be reached, so the caller decides what a failure means
 export const connectToDatabase = () =>
@@ -8,6 +25,7 @@ export const connectToDatabase = () =>
     // A missing connection string is thrown here and logged by the catch below
     .then(() => mongoose.connect(connectionString().uri))
     .then(() => logger.info({ database: mongoose.connection.name }, 'MongoDB has been connected'))
+    .then(dropOneOffNameIndex)
     .catch(err => {
       logger.error({ err }, 'MongoDB connection failed');
       throw err;

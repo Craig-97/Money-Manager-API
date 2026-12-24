@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { dropOneOffNameIndex } from '../../../db/mongodb';
 import {
   setupTestApp,
   teardownTestApp,
@@ -63,13 +64,6 @@ describe('createOneOffPayment', () => {
     expect(saved.map(r => r.id)).toEqual([oneOffPayment.id]);
   });
 
-  it('rejects a duplicate name', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    await makePayment(token, budgetId, 'Dup');
-    const body = await makePayment(token, budgetId, 'Dup');
-    expect(errorCode(body)).toBe('PAYMENT_EXISTS');
-  });
-
   it('rejects an enum value outside the schema with a validation error', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const body = await makePayment(token, budgetId, 'Bad', { type: 'NOPE' });
@@ -81,6 +75,203 @@ describe('createOneOffPayment', () => {
     const { budgetId } = await createUserWithBudget();
     const body = await makePayment(undefined, budgetId, 'x');
     expect(errorCode(body)).toBe('UNAUTHENTICATED');
+  });
+});
+
+describe('adding a one-off that has already been paid', () => {
+  const ADD = `mutation ($input: CreateOneOffPaymentInput!) {
+    createOneOffPayment(input: $input) {
+      oneOffPayment { id name paidAt balanceChange }
+      budget { bankBalance accounts { id name balance } }
+    }
+  }`;
+  const UNPAY = `mutation ($input: MarkPaymentsUnpaidInput!) {
+    markPaymentsUnpaid(input: $input) {
+      budget { bankBalance }
+      changedOneOffPayments { paidAt balanceChange }
+    }
+  }`;
+  const ID = '6580c1f2a1b2c3d4e5f60718';
+  // £500.00 in the bank to start with
+  const withBudget = async () => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    const body = await gql(
+      `mutation ($input: CreateBudgetInput!) {
+        createBudget(input: $input) { budget { id accounts { id name } } }
+      }`,
+      {
+        input: {
+          bankBalance: 500,
+          monthlyIncome: 1000,
+          accounts: [{ key: 'joint', name: 'Joint', kind: 'SPENDING', balance: 80 }]
+        }
+      },
+      token
+    );
+    const { id, accounts } = body.data.createBudget.budget;
+    const joint = accounts.find((account: { name: string }) => account.name === 'Joint').id;
+    return { token, budgetId: id as string, joint: joint as string };
+  };
+  const add = (token: string | undefined, budgetId: string, extra: Variables = {}) =>
+    gql(
+      ADD,
+      {
+        input: {
+          budgetId,
+          name: 'Tesco',
+          amount: 42.5,
+          dueDate: '2026-01-15',
+          type: 'EXPENSE',
+          category: 'GROCERIES',
+          paid: true,
+          ...extra
+        }
+      },
+      token
+    );
+  const balancesIn = (body: GqlBody) =>
+    Object.fromEntries(
+      body.data.createOneOffPayment.budget.accounts.map(
+        ({ name, balance }: { name: string; balance: number }) => [name, balance]
+      )
+    );
+  const records = () => mongoose.model('PaymentRecord').find().lean();
+
+  it('takes it off the balance and records it on the day it was paid', async () => {
+    const { token, budgetId } = await withBudget();
+    const body = await add(token, budgetId);
+
+    expect(body.errors).toBeUndefined();
+    const { oneOffPayment, budget } = body.data.createOneOffPayment;
+    expect(oneOffPayment.paidAt).toBeTruthy();
+    expect(oneOffPayment.balanceChange).toBe(-42.5);
+    expect(budget.bankBalance).toBe(537.5);
+    expect(balancesIn(body)).toEqual({ 'Current account': 457.5, Joint: 80 });
+    expect(await records()).toMatchObject([
+      { kind: 'PAID', balanceChange: -42.5, open: true, dates: [new Date('2026-01-15')] }
+    ]);
+  });
+
+  it('adds money in, on the account it names', async () => {
+    const { token, budgetId, joint } = await withBudget();
+    const body = await add(token, budgetId, { type: 'INCOME', category: 'INCOME', account: joint });
+
+    expect(balancesIn(body)).toEqual({ 'Current account': 500, Joint: 122.5 });
+  });
+
+  it('leaves a balance that already allows for it alone, and so does undoing it', async () => {
+    const { token, budgetId } = await withBudget();
+    const body = await add(token, budgetId, { changeBalance: false });
+    const { oneOffPayment, budget } = body.data.createOneOffPayment;
+    expect(oneOffPayment).toMatchObject({ paidAt: expect.any(String), balanceChange: 0 });
+    expect(budget.bankBalance).toBe(580);
+
+    const undone = await gql(
+      UNPAY,
+      { input: { budgetId, recurringPayments: [], oneOffPaymentIds: [oneOffPayment.id] } },
+      token
+    );
+    expect(undone.data.markPaymentsUnpaid).toEqual({
+      budget: { bankBalance: 580 },
+      changedOneOffPayments: [{ paidAt: null, balanceChange: null }]
+    });
+    expect(await records()).toEqual([]);
+  });
+
+  it('is put back exactly when undone', async () => {
+    const { token, budgetId } = await withBudget();
+    const body = await add(token, budgetId);
+    const undone = await gql(
+      UNPAY,
+      {
+        input: {
+          budgetId,
+          recurringPayments: [],
+          oneOffPaymentIds: [body.data.createOneOffPayment.oneOffPayment.id]
+        }
+      },
+      token
+    );
+    expect(undone.data.markPaymentsUnpaid.budget.bankBalance).toBe(580);
+  });
+
+  it('is still to pay, and moves nothing, unless it says it is paid', async () => {
+    const { token, budgetId } = await withBudget();
+    const body = await add(token, budgetId, { paid: undefined, changeBalance: true });
+
+    expect(body.data.createOneOffPayment.oneOffPayment).toMatchObject({
+      paidAt: null,
+      balanceChange: null
+    });
+    expect(body.data.createOneOffPayment.budget.bankBalance).toBe(580);
+    expect(await records()).toEqual([]);
+  });
+
+  it('lets the same shop be logged twice, each coming off the balance', async () => {
+    const { token, budgetId } = await withBudget();
+    await add(token, budgetId);
+    const body = await add(token, budgetId);
+
+    expect(body.errors).toBeUndefined();
+    expect(body.data.createOneOffPayment.budget.bankBalance).toBe(495);
+  });
+
+  it('adds and pays it once when a request with an id is sent again', async () => {
+    const { token, budgetId } = await withBudget();
+    const together = await Promise.all([
+      add(token, budgetId, { id: ID }),
+      add(token, budgetId, { id: ID })
+    ]);
+    const after = await add(token, budgetId, { id: ID });
+
+    for (const body of [...together, after]) {
+      expect(body.errors).toBeUndefined();
+      expect(body.data.createOneOffPayment.oneOffPayment.id).toBe(ID);
+    }
+    expect(after.data.createOneOffPayment.budget.bankBalance).toBe(537.5);
+    expect(await records()).toHaveLength(1);
+  });
+
+  it("doesn't give away or change another user's payment with the same id", async () => {
+    const owner = await withBudget();
+    const other = await withBudget();
+    await add(owner.token, owner.budgetId, { id: ID });
+
+    expect(errorCode(await add(other.token, other.budgetId, { id: ID }))).toBe('PAYMENT_NOT_FOUND');
+    expect(await records()).toHaveLength(1);
+  });
+
+  it('refuses a bad id, a bad amount, no sign-in and another budget, saving nothing', async () => {
+    const owner = await withBudget();
+    const other = await withBudget();
+
+    expect(errorCode(await add(owner.token, owner.budgetId, { id: 'nope' }))).toBe(
+      'BAD_USER_INPUT'
+    );
+    expect(errorCode(await add(owner.token, owner.budgetId, { amount: -5 }))).toBe(
+      'BAD_USER_INPUT'
+    );
+    expect(errorCode(await add(undefined, owner.budgetId))).toBe('UNAUTHENTICATED');
+    expect(errorCode(await add(other.token, owner.budgetId))).toBe('FORBIDDEN');
+    expect(await mongoose.model('OneOffPayment').countDocuments()).toBe(0);
+    expect(await records()).toEqual([]);
+  });
+});
+
+describe('the old unique name index', () => {
+  it('is dropped when the server connects, and leaves the rest', async () => {
+    const { collection } = mongoose.model('OneOffPayment');
+    await collection.createIndex(
+      { budget: 1, name: 1 },
+      { unique: true, name: 'budget_name_unique' }
+    );
+    const names = async () => (await collection.indexes()).map(index => index.name);
+    expect(await names()).toContain('budget_name_unique');
+
+    await dropOneOffNameIndex();
+    expect(await names()).toEqual(['_id_', 'budget_1']);
+    // Nothing to drop the next time
+    await expect(dropOneOffNameIndex()).resolves.toBeUndefined();
   });
 });
 
@@ -128,16 +319,6 @@ describe('updateOneOffPayment', () => {
 
     const body = await gql(UPDATE, { id: idOf(created), input: { iconUrl: null } }, token);
     expect(body.data.updateOneOffPayment.oneOffPayment.iconUrl).toBeNull();
-  });
-
-  it('rejects renaming to an existing payment name, but keeps its own', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    await makePayment(token, budgetId, 'First');
-    const second = await makePayment(token, budgetId, 'Second');
-    const taken = await gql(UPDATE, { id: idOf(second), input: { name: 'First' } }, token);
-    expect(errorCode(taken)).toBe('PAYMENT_EXISTS');
-    const own = await gql(UPDATE, { id: idOf(second), input: { name: 'Second' } }, token);
-    expect(own.errors).toBeUndefined();
   });
 
   it('returns PAYMENT_NOT_FOUND for an unknown id', async () => {

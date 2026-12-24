@@ -1,7 +1,6 @@
 import mongoose, { Schema, Types, type HydratedDocument } from 'mongoose';
 import { PaymentCategory } from '../../constants/payment';
 import { PaymentType } from '../../constants/payment/paymentType';
-import { CASE_INSENSITIVE_COLLATION } from '../../constants/caseInsensitiveCollation';
 import { enumValues } from '../../utils/helpers/enumHelpers';
 import { toPence } from '../../utils/helpers/moneyHelpers';
 import {
@@ -20,6 +19,9 @@ export interface OneOffPayment {
   // When it was marked paid. A paid one-off stays until the next payday, so it can still be undone,
   // then payday clears it away; its record stays as history.
   paidAt?: Date | null;
+  // What marking it paid did to its account: negative for money out, 0 when the balance already
+  // allowed for it. None while it's unpaid.
+  balanceChange?: number | null;
   // When the reminder before it's due goes off
   dueReminder: ReminderTiming;
   // The account it goes out of, or comes into. None means the one pay lands in.
@@ -58,6 +60,7 @@ const OneOffPaymentSchema = new Schema<OneOffPayment>({
     type: Date,
     default: null
   },
+  balanceChange: { type: Number, default: null, set: toPence },
   dueReminder: {
     type: reminderTimingSchema,
     default: () => ({ ...USUAL_TIMING })
@@ -65,14 +68,6 @@ const OneOffPaymentSchema = new Schema<OneOffPayment>({
   account: { type: Schema.Types.ObjectId, ref: 'Account', default: null },
   iconUrl: { type: String, default: null }
 });
-
-// Add indexes to the schema
-// Used to ensure unique payment names within a budget, whatever the case
-// Also speeds up duplicate name checks during creation
-OneOffPaymentSchema.index(
-  { budget: 1, name: 1 },
-  { unique: true, collation: CASE_INSENSITIVE_COLLATION, name: 'budget_name_unique' }
-);
 
 // Used for finding all payments belonging to a budget
 // Helps with batch operations and budget population
