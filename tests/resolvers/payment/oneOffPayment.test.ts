@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { dropOneOffNameIndex } from '../../../db/mongodb';
+import { logger } from '../../../utils/logger';
 import {
   setupTestApp,
   teardownTestApp,
@@ -270,8 +271,13 @@ describe('the old unique name index', () => {
 
     await dropOneOffNameIndex();
     expect(await names()).toEqual(['_id_', 'budget_1']);
-    // Nothing to drop the next time
+    // Nothing to drop the next time, or in a new database
     await expect(dropOneOffNameIndex()).resolves.toBeUndefined();
+    const error = jest.spyOn(logger, 'error');
+    await collection.drop();
+    await dropOneOffNameIndex();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });
 

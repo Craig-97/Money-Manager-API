@@ -3,6 +3,8 @@ import { OneOffPayment } from '../models/payment/OneOffPayment';
 import { logger } from '../utils/logger';
 import { connectionString } from './connectionString';
 
+const NAMESPACE_NOT_FOUND = 26;
+
 /*
  * One-offs can share a name now, but a database from before still has the unique index that stopped
  * them, as Mongoose only adds indexes. Can go once it has run on live.
@@ -14,6 +16,8 @@ export const dropOneOffNameIndex = async () => {
     await OneOffPayment.collection.dropIndex('budget_name_unique');
     logger.info("Dropped the one-off payments' unique name index");
   } catch (err) {
+    // A new database has no payments yet, so no index either
+    if (err instanceof mongoose.mongo.MongoServerError && err.code === NAMESPACE_NOT_FOUND) return;
     // The app still works without this, short of repeating a one-off's name
     logger.error({ err }, "Couldn't drop the one-off payments' unique name index");
   }
