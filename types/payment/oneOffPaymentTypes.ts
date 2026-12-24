@@ -15,6 +15,9 @@ export interface OneOffPaymentFields {
 
 export interface CreateOneOffPaymentInput extends OneOffPaymentFields {
   budgetId: string;
+  id?: string | null;
+  paid?: boolean | null;
+  changeBalance?: boolean | null;
 }
 
 export type UpdateOneOffPaymentInput = Partial<OneOffPaymentFields>;

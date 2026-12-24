@@ -173,6 +173,18 @@ const ACTIONS: [string, string | null, (token: string) => Request | Promise<Requ
     }
   ],
   [
+    'adding a one-off already paid',
+    null,
+    async token => {
+      const { budgetId } = await setUpBudget(token);
+      const id = String(new mongoose.Types.ObjectId());
+      return [
+        `mutation ($input: CreateOneOffPaymentInput!) { createOneOffPayment(input: $input) { success } }`,
+        { input: { ...oneOff, budgetId, id, name: 'Tesco', paid: true } }
+      ];
+    }
+  ],
+  [
     'editing a one-off payment',
     null,
     async token => {

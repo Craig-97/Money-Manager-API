@@ -80,7 +80,7 @@ import {
   nextOccurrence,
   ukDay
 } from '../../utils';
-import { Writes } from '../payment/paymentWrites';
+import { balanceChange, payOneOff, Writes } from '../payment/paymentWrites';
 import {
   accountsOf,
   checkPaymentAccounts,
@@ -182,10 +182,9 @@ const createBudget = async (_: unknown, { input }: { input: CreateBudgetInput },
     user.budget = budget._id;
     await user.save({ session });
 
-    // The budget is new, so the only names that can clash are the ones being set up together
-    const repeated = firstRepeatedName(
-      [...(oneOffPayments ?? []), ...(recurringPayments ?? [])].map(payment => payment.name)
-    );
+    // The budget is new, so the only names that can clash are the recurring ones being set
+    // up together
+    const repeated = firstRepeatedName((recurringPayments ?? []).map(payment => payment.name));
     if (repeated) throw PAYMENT_EXISTS(repeated);
 
     const oneOffs = (oneOffPayments ?? []).map(payment => {
@@ -365,7 +364,7 @@ const startPaydayCycle = async (
     for (const id of oneOffIds) {
       const payment = oneOff(id);
       if (payment.paidAt) continue;
-      await payOneOff(payment, { balanceChange: 0, writes });
+      await payOneOff(payment, { changeBalance: false, writes });
     }
     await writes.flush();
 
@@ -384,10 +383,6 @@ const startPaydayCycle = async (
     return { budget, success: true };
   });
 };
-
-// What paying a payment does to the bank balance: money out comes off, money in goes on
-const balanceChange = (payment: { amount: number; type: string }) =>
-  payment.type === PaymentType.INCOME ? payment.amount : -payment.amount;
 
 type AccountId = Types.ObjectId | null | undefined;
 
@@ -551,34 +546,6 @@ const oneOffsInBudget = async (
   };
 };
 
-/*
- * Marks a one-off paid on its due date, or today, and records what that did to the balance: on
- * `account`, or none when nothing came off
- */
-const payOneOff = async (
-  payment: OneOffPaymentDocument,
-  {
-    balanceChange,
-    account,
-    writes
-  }: { balanceChange: number; account?: Types.ObjectId; writes: Writes }
-) => {
-  writes.add(
-    new PaymentRecord({
-      budget: payment.budget,
-      oneOffPayment: payment._id,
-      payment: snapshotOf(payment),
-      kind: PaymentRecordKind.PAID,
-      dates: [payment.dueDate ?? ukDay()],
-      balanceChange,
-      account
-    })
-  );
-  payment.paidAt = new Date();
-  payment.increment();
-  writes.save(payment);
-};
-
 /* The recurring payments to pay or skip, each once, with the date the app is paying or skipping */
 const datesSent = (recurringPayments: readonly PayRecurringPaymentInput[] | null | undefined) => {
   const dates = new Map<string, Date>();
@@ -640,10 +607,7 @@ const markPaymentsPaid = async (
         const payment = oneOff(id);
         // Already paid: nothing more comes off
         if (payment.paidAt) continue;
-        const change = balanceChange(payment);
-        const account = writes.accountFor(payment.account);
-        await payOneOff(payment, { balanceChange: change, account, writes });
-        await moveOn(writes, { account, amount: change });
+        await payOneOff(payment, { changeBalance: true, writes });
       }
       return ids.map(oneOff);
     }
@@ -715,6 +679,7 @@ const markPaymentsUnpaid = async (
         if (!record) continue;
         writes.remove(record);
         payment.paidAt = null;
+        payment.balanceChange = null;
         payment.increment();
         writes.save(payment);
         await moveOn(writes, { account: record.account, amount: -record.balanceChange });

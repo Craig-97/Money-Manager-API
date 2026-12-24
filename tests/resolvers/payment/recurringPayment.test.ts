@@ -130,26 +130,6 @@ describe('createRecurringPayment', () => {
     expect(errorCode(body)).toBe('PAYMENT_EXISTS');
   });
 
-  it('rejects a name used by a one-off payment', async () => {
-    const { token, budgetId } = await createUserWithBudget();
-    await gql(
-      `mutation ($input: CreateOneOffPaymentInput!) { createOneOffPayment(input: $input) { success } }`,
-      {
-        input: {
-          budgetId,
-          name: 'Shared',
-          amount: 1,
-          dueDate: '2030-06-15',
-          type: 'EXPENSE',
-          category: 'GROCERIES'
-        }
-      },
-      token
-    );
-    const body = await makePayment(token, budgetId, 'Shared');
-    expect(errorCode(body)).toBe('PAYMENT_EXISTS');
-  });
-
   it('requires authentication', async () => {
     const { budgetId } = await createUserWithBudget();
     const body = await makePayment(undefined, budgetId, 'x');

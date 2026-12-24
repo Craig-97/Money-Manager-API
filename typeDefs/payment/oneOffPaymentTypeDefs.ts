@@ -12,6 +12,11 @@ export const oneOffPaymentTypeDefs = `
     markPaymentsUnpaid; payday clears it away.
     """
     paidAt: DateTime
+    """
+    What marking it paid did to its account's balance: negative for money out, 0 when the balance
+    already allowed for it. Null while it's unpaid.
+    """
+    balanceChange: Float
     """When the reminder before it's due goes off"""
     dueReminder: ReminderTiming!
     """The account it goes out of, or comes into. Null: the one pay lands in."""
@@ -22,9 +27,22 @@ export const oneOffPaymentTypeDefs = `
 
   input CreateOneOffPaymentInput {
     budgetId: ID!
+    """
+    An id for it made by the app, 24 hex characters. Sending the same id again adds nothing more and
+    returns the payment already saved, so a retry can't add or pay it twice.
+    """
+    id: ID
     name: String!
     amount: Float!
+    """The day it was paid, when it's already paid"""
     dueDate: String!
+    """Adds it as already paid, rather than still to pay"""
+    paid: Boolean
+    """
+    Whether adding it as already paid changes its account's balance, which it does unless this is
+    false: for a balance that already allows for it
+    """
+    changeBalance: Boolean
     type: PaymentType!
     category: PaymentCategory!
     dueReminder: ReminderTimingInput
@@ -59,13 +77,20 @@ export const oneOffPaymentTypeDefs = `
     iconUrl: String
   }
 
+  type CreateOneOffPaymentResponse {
+    oneOffPayment: OneOffPayment!
+    """With the balances as they are now, which adding it as already paid can change"""
+    budget: Budget!
+    success: Boolean!
+  }
+
   type OneOffPaymentResponse {
     oneOffPayment: OneOffPayment
     success: Boolean!
   }
 
   type Mutation {
-    createOneOffPayment(input: CreateOneOffPaymentInput!): OneOffPaymentResponse!
+    createOneOffPayment(input: CreateOneOffPaymentInput!): CreateOneOffPaymentResponse!
     updateOneOffPayment(id: ID!, input: UpdateOneOffPaymentInput!): OneOffPaymentResponse!
     batchDeleteOneOffPayments(ids: [ID!]!): DeleteResponse!
   }

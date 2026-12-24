@@ -12,14 +12,13 @@ import {
   PAYMENT_DELETE_FAILED,
   withTransaction,
   ownDocumentOrThrow,
-  validateUniqueName,
-  saveWithUniqueName,
   parseInput,
   batchIds,
   newOneOff,
   oneOffInput
 } from '../../utils';
 import { accountFields, accountsOf, checkPaymentAccounts } from '../account/accountResolvers';
+import { payOneOff, Writes } from './paymentWrites';
 
 const createOneOffPayment = async (
   _: unknown,
@@ -27,19 +26,32 @@ const createOneOffPayment = async (
   req: Request
 ) => {
   checkAuth(req);
-  const { budgetId, ...payment } = parseInput(newOneOff, input);
+  const { budgetId, id, paid, changeBalance, ...payment } = parseInput(newOneOff, input);
 
   return withTransaction(async session => {
-    await holdBudget(budgetId, req, session);
-    await validateUniqueName(payment.name, { budgetId, session });
+    // Holding the budget has the same request sent twice at once take turns, so the second finds
+    // what the first one saved
+    const budget = await holdBudget(budgetId, req, session);
+    const saved = id ? await OneOffPayment.findById(id).session(session) : null;
+    if (saved) {
+      if (!saved.budget.equals(budget._id)) throw PAYMENT_NOT_FOUND(id);
+      return { oneOffPayment: saved, budget, success: true };
+    }
     if (payment.account) checkPaymentAccounts(payment, await accountsOf(budgetId, session));
 
-    const createdPayment = await saveWithUniqueName(
-      new OneOffPayment({ ...payment, budget: budgetId }),
-      session
-    );
+    const createdPayment = await new OneOffPayment({
+      ...payment,
+      ...(id ? { _id: id } : {}),
+      budget: budgetId
+    }).save({ session });
+    if (paid) {
+      const writes = new Writes(session, budgetId);
+      await writes.load();
+      await payOneOff(createdPayment, { changeBalance: changeBalance !== false, writes });
+      await writes.flush();
+    }
 
-    return { oneOffPayment: createdPayment, success: true };
+    return { oneOffPayment: createdPayment, budget, success: true };
   });
 };
 
@@ -59,14 +71,6 @@ const updateOneOffPayment = async (
     });
     const changes = parseInput(oneOffInput, input);
     const { budget } = currentPayment;
-    if (changes.name) {
-      await holdBudget(budget, req, session);
-      await validateUniqueName(changes.name, {
-        budgetId: budget,
-        session,
-        excludeId: currentPayment._id
-      });
-    }
     // The account rules span the type too, so they're checked on the result
     if (changes.account !== undefined || changes.type !== undefined) {
       checkPaymentAccounts(
@@ -76,7 +80,7 @@ const updateOneOffPayment = async (
     }
 
     Object.assign(currentPayment, changes).increment();
-    await saveWithUniqueName(currentPayment, session);
+    await currentPayment.save({ session });
 
     return { oneOffPayment: currentPayment, success: true };
   });

@@ -1,14 +1,13 @@
 import type { ClientSession, Types } from 'mongoose';
 import { CASE_INSENSITIVE_COLLATION } from '../../../constants/caseInsensitiveCollation';
-import { OneOffPayment } from '../../../models/payment/OneOffPayment';
 import { IN_USE, RecurringPayment } from '../../../models/payment/RecurringPayment';
 import { isDuplicateKey } from '../../helpers/duplicateKey';
 import { PAYMENT_EXISTS } from '../../errors';
 
-// No two payments in a budget, one-off or recurring, share a name, whatever the case. excludeId is
-// the payment being renamed, which can keep its own. The unique indexes on each kind of payment
-// back this up, but this is what gives the usual answer, and the only check across the two kinds,
-// so it runs in a transaction that holds the budget (holdBudget).
+// No two recurring payments in a budget share a name, whatever the case. One-offs can: the same
+// shop is paid more than once. excludeId is the payment being renamed, which can keep its own. The
+// unique index backs this up, but this is what gives the usual answer, so it runs in a transaction
+// that holds the budget (holdBudget).
 export const validateUniqueName = async (
   name: string,
   {
@@ -21,22 +20,8 @@ export const validateUniqueName = async (
     excludeId?: Types.ObjectId | string | null;
   }
 ) => {
-  // Check for existing payment with same name
-  const existingPayment = await OneOffPayment.findOne({
-    name,
-    budget: budgetId,
-    _id: { $ne: excludeId }
-  })
-    .collation(CASE_INSENSITIVE_COLLATION)
-    .session(session);
-
-  if (existingPayment) {
-    throw PAYMENT_EXISTS(name);
-  }
-
-  // Check for existing recurring payment with same name. A deleted one that was kept for its
-  // history doesn't count, so its name can be used again.
-  const existingRecurringPayment = await RecurringPayment.findOne({
+  // A deleted one that was kept for its history doesn't count, so its name can be used again
+  const existingPayment = await RecurringPayment.findOne({
     name,
     budget: budgetId,
     ...IN_USE,
@@ -45,12 +30,12 @@ export const validateUniqueName = async (
     .collation(CASE_INSENSITIVE_COLLATION)
     .session(session);
 
-  if (existingRecurringPayment) {
+  if (existingPayment) {
     throw PAYMENT_EXISTS(name);
   }
 };
 
-// Compares names as the unique indexes do (CASE_INSENSITIVE_COLLATION), so however a name is typed
+// Compares names as the unique index does (CASE_INSENSITIVE_COLLATION), so however a name is typed
 // it's caught here, before the database refuses it
 const { compare } = new Intl.Collator('en', { sensitivity: 'accent' });
 
