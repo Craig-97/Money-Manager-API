@@ -17,6 +17,11 @@ export const oneOffPaymentTypeDefs = `
     already allowed for it. Null while it's unpaid.
     """
     balanceChange: Float
+    """
+    The account balanceChange went on, which stays the same if where pay lands moves. Null while
+    it's unpaid, or when marking it paid changed no balance.
+    """
+    paidAccount: ID
     """When the reminder before it's due goes off"""
     dueReminder: ReminderTiming!
     """The account it goes out of, or comes into. Null: the one pay lands in."""
@@ -84,14 +89,35 @@ export const oneOffPaymentTypeDefs = `
     success: Boolean!
   }
 
-  type OneOffPaymentResponse {
+  type UpdateOneOffPaymentResponse {
     oneOffPayment: OneOffPayment
+    """
+    How far this moved the budget's balances, negative for down: a paid one-off's account is
+    corrected when its amount, type or account changes. 0 when it left the balance alone in the
+    first place, or the balance has been typed in since it was paid.
+    """
+    balanceChange: Float!
+    """With the balances as they are now"""
+    budget: Budget!
     success: Boolean!
+  }
+
+  type DeleteOneOffPaymentsResponse {
+    success: Boolean!
+    deletedCount: Int!
+    ids: [ID!]!
+    """
+    How far this moved the budget's balances: what paying the deleted ones did is put back, unless
+    the balance has been typed in since
+    """
+    balanceChange: Float!
+    """With the balances as they are now"""
+    budget: Budget!
   }
 
   type Mutation {
     createOneOffPayment(input: CreateOneOffPaymentInput!): CreateOneOffPaymentResponse!
-    updateOneOffPayment(id: ID!, input: UpdateOneOffPaymentInput!): OneOffPaymentResponse!
-    batchDeleteOneOffPayments(ids: [ID!]!): DeleteResponse!
+    updateOneOffPayment(id: ID!, input: UpdateOneOffPaymentInput!): UpdateOneOffPaymentResponse!
+    batchDeleteOneOffPayments(ids: [ID!]!): DeleteOneOffPaymentsResponse!
   }
 `;

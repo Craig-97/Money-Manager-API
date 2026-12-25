@@ -8,6 +8,7 @@ import { checkAuth, checkBudgetAccess, holdBudget } from '../../middleware/isAut
 import { Account, type AccountInterest } from '../../models/account/Account';
 import { AccountRecord } from '../../models/account/AccountRecord';
 import { OneOffPayment } from '../../models/payment/OneOffPayment';
+import { PaymentRecord } from '../../models/payment/PaymentRecord';
 import {
   IN_USE,
   RecurringPayment,
@@ -367,6 +368,26 @@ const updateAccount = async (
   });
 };
 
+/*
+ * One-offs paid from an account that's going have nothing left to put right, so editing, deleting or
+ * undoing them no longer changes a balance: the account pay lands in never had the money taken off
+ */
+const forgetPaidOneOffs = async (account: AccountDocument, session: ClientSession) => {
+  const filter = {
+    budget: account.budget,
+    account: account._id,
+    oneOffPayment: { $ne: null },
+    open: true
+  };
+  const ids = await PaymentRecord.distinct('oneOffPayment', filter).session(session);
+  if (!ids.length) return;
+  await PaymentRecord.updateMany(filter, { $set: { balanceChange: 0 } }).session(session);
+  await OneOffPayment.updateMany(
+    { _id: { $in: ids } },
+    { $set: { balanceChange: 0, paidAccount: null } }
+  ).session(session);
+};
+
 // Deletes an account, never the one pay lands in. Payments that used it go out of, or into, where
 // pay lands instead, and ones that moved money into it carry on as plain expenses.
 const deleteAccount = async (_: unknown, { id }: { id: string }, req: Request) => {
@@ -385,6 +406,7 @@ const deleteAccount = async (_: unknown, { id }: { id: string }, req: Request) =
     if (!deletedCount) throw ACCOUNT_NOT_FOUND(id);
     await AccountRecord.deleteMany({ account: account._id }).session(session);
     await moveOffAccount(account, { expenses: false, session });
+    await forgetPaidOneOffs(account, session);
   });
   return withBudget(null, account.budget);
 };

@@ -385,6 +385,214 @@ describe('batchDeleteOneOffPayments', () => {
   });
 });
 
+describe('changing a one-off that has already been paid', () => {
+  const REPLY = 'balanceChange budget { bankBalance accounts { name balance } }';
+  const UPDATE = `mutation ($id: ID!, $input: UpdateOneOffPaymentInput!) {
+    updateOneOffPayment(id: $id, input: $input) { ${REPLY} oneOffPayment { amount balanceChange paidAccount } }
+  }`;
+  const DELETE = `mutation ($ids: [ID!]!) {
+    batchDeleteOneOffPayments(ids: $ids) { ${REPLY} deletedCount }
+  }`;
+  const UNPAY = `mutation ($input: MarkPaymentsUnpaidInput!) {
+    markPaymentsUnpaid(input: $input) { budget { bankBalance accounts { name balance } } }
+  }`;
+  const SET_BALANCES = `mutation ($input: UpdateAccountBalancesInput!) {
+    updateAccountBalances(input: $input) { success }
+  }`;
+
+  // £500.00 where pay lands and £80.00 in Joint, with £42.50 at Tesco logged unless `extra` differs
+  const logged = async (extra: Variables = {}) => {
+    const { token } = await createUserWithBudget({ withBudget: false });
+    const made = await gql(
+      `mutation ($input: CreateBudgetInput!) {
+        createBudget(input: $input) { budget { id accounts { id name } } }
+      }`,
+      {
+        input: {
+          bankBalance: 500,
+          monthlyIncome: 1000,
+          accounts: [{ key: 'joint', name: 'Joint', kind: 'SPENDING', balance: 80 }]
+        }
+      },
+      token
+    );
+    const { id: budgetId, accounts } = made.data.createBudget.budget;
+    const isJoint = ({ name }: { name: string }) => name === 'Joint';
+    const joint: string = accounts.find(isJoint).id;
+    const main: string = accounts.find((account: { name: string }) => !isJoint(account)).id;
+    const add = async (more: Variables = {}) =>
+      idOf(await makePayment(token, budgetId, 'Tesco', { amount: 42.5, paid: true, ...more }));
+    const id = await add(extra);
+    const typeIn = (accountId: string, balance: number) =>
+      gql(SET_BALANCES, { input: { budgetId, balances: [{ accountId, balance }] } }, token);
+    const update = async (input: Variables) =>
+      (await gql(UPDATE, { id, input }, token)).data.updateOneOffPayment;
+    const remove = async (ids = [id]) =>
+      (await gql(DELETE, { ids }, token)).data.batchDeleteOneOffPayments;
+    const unpay = async () =>
+      (
+        await gql(
+          UNPAY,
+          { input: { budgetId, recurringPayments: [], oneOffPaymentIds: [id] } },
+          token
+        )
+      ).data.markPaymentsUnpaid;
+    return { token, budgetId, id, main, joint, add, typeIn, update, remove, unpay };
+  };
+  // [where pay lands, Joint]
+  const balances = (reply: GqlBody['data']) => {
+    const { accounts } = reply.budget as { accounts: { name: string; balance: number }[] };
+    return [
+      accounts.find(({ name }) => name !== 'Joint')!.balance,
+      accounts.find(({ name }) => name === 'Joint')!.balance
+    ];
+  };
+  const record = async () => (await mongoose.model('PaymentRecord').findOne())!;
+
+  it('corrects the balance by the difference when its amount changes, and undoes to the start', async () => {
+    const { update, unpay } = await logged();
+    const more = await update({ amount: 50 });
+    expect(more).toMatchObject({
+      balanceChange: -7.5,
+      oneOffPayment: { amount: 50, balanceChange: -50 }
+    });
+    expect(balances(more)).toEqual([450, 80]);
+
+    const less = await update({ amount: 20.1 });
+    expect(less.balanceChange).toBe(29.9);
+    expect(balances(less)).toEqual([479.9, 80]);
+    expect(balances(await unpay())).toEqual([500, 80]);
+  });
+
+  it('turns money out into money in', async () => {
+    const { update } = await logged();
+    const reply = await update({ type: 'INCOME', category: 'INCOME' });
+    expect(reply.balanceChange).toBe(85);
+    expect(balances(reply)).toEqual([542.5, 80]);
+  });
+
+  it('moves it from one account to another, with a new amount', async () => {
+    const { update, unpay, joint } = await logged();
+    const reply = await update({ account: joint, amount: 30 });
+    expect(reply.balanceChange).toBe(12.5);
+    expect(balances(reply)).toEqual([500, 50]);
+    expect(String((await record()).account)).toBe(joint);
+    expect(balances(await unpay())).toEqual([500, 80]);
+  });
+
+  it('moves nothing for its name, date or category, or for naming the account it came off', async () => {
+    const { update, main } = await logged();
+    const reply = await update({
+      name: 'Tesco Extra',
+      dueDate: '2030-06-20',
+      category: 'GENERAL',
+      account: main
+    });
+    expect(reply.balanceChange).toBe(0);
+    expect(balances(reply)).toEqual([457.5, 80]);
+    // Its record follows, as payday goes by the record's date
+    const { payment, dates } = await record();
+    expect(payment.name).toBe('Tesco Extra');
+    expect([...dates]).toEqual([new Date('2030-06-20')]);
+  });
+
+  it('puts back what it took when deleted, with what else was deleted', async () => {
+    const { token, budgetId, id, joint, add, remove } = await logged();
+    const second = await add({ account: joint, amount: 10 });
+    const refund = await add({ type: 'INCOME', category: 'INCOME', amount: 5 });
+    const unpaid = idOf(await makePayment(token, budgetId, 'Later'));
+
+    const reply = await remove([id, second, refund, unpaid]);
+    expect(reply).toMatchObject({ deletedCount: 4, balanceChange: 47.5 });
+    expect(balances(reply)).toEqual([500, 80]);
+    expect(await mongoose.model('PaymentRecord').countDocuments()).toBe(0);
+  });
+
+  it('leaves the balance alone when it did when logged', async () => {
+    const { update, remove, joint } = await logged({ changeBalance: false });
+    const changed = await update({ amount: 60, account: joint });
+    expect(changed).toMatchObject({ balanceChange: 0, oneOffPayment: { balanceChange: 0 } });
+    expect(balances(changed)).toEqual([500, 80]);
+    const removed = await remove();
+    expect(removed.balanceChange).toBe(0);
+    expect(balances(removed)).toEqual([500, 80]);
+  });
+
+  it('leaves a balance typed in since alone, as the bank has it right', async () => {
+    const { main, typeIn, update, remove } = await logged();
+    await typeIn(main, 440);
+    const changed = await update({ amount: 60 });
+    expect(changed).toMatchObject({ balanceChange: 0, oneOffPayment: { balanceChange: -60 } });
+    expect(balances(changed)).toEqual([440, 80]);
+    const removed = await remove();
+    expect(removed.balanceChange).toBe(0);
+    expect(balances(removed)).toEqual([440, 80]);
+  });
+
+  it('corrects only the account that has not been typed in when it moves between two', async () => {
+    const { main, joint, typeIn, update } = await logged();
+    await typeIn(main, 500);
+    const reply = await update({ account: joint });
+    expect(reply.balanceChange).toBe(-42.5);
+    expect(balances(reply)).toEqual([500, 37.5]);
+  });
+
+  it('leaves the other balances alone once the account it was paid from is deleted', async () => {
+    const paidFromDeleted = async () => {
+      const view = await logged();
+      await view.update({ account: view.joint });
+      const gone = await gql(
+        'mutation ($id: ID!) { deleteAccount(id: $id) { budget { bankBalance } } }',
+        { id: view.joint },
+        view.token
+      );
+      expect(gone.data.deleteAccount.budget.bankBalance).toBe(500);
+      return view;
+    };
+
+    const edited = await (await paidFromDeleted()).update({ amount: 50 });
+    expect(edited).toMatchObject({ balanceChange: 0, budget: { bankBalance: 500 } });
+    const removed = await (await paidFromDeleted()).remove();
+    expect(removed).toMatchObject({ balanceChange: 0, budget: { bankBalance: 500 } });
+    const undone = await (await paidFromDeleted()).unpay();
+    expect(undone.budget.bankBalance).toBe(500);
+  });
+
+  it('corrects the account it came off after where pay lands moves', async () => {
+    const { token, main, joint, update, unpay } = await logged();
+    await gql(
+      'mutation ($id: ID!) { updateAccount(id: $id, input: { paidInto: true }) { success } }',
+      { id: joint },
+      token
+    );
+    const reply = await update({ amount: 50 });
+    expect(reply.oneOffPayment.paidAccount).toBe(main);
+    expect(balances(reply)).toEqual([450, 80]);
+    expect(balances(await unpay())).toEqual([500, 80]);
+  });
+
+  it('changes nothing for a bad amount, or for someone else', async () => {
+    const { token, id, budgetId } = await logged();
+    const other = await createUserWithBudget();
+    expect(errorCode(await gql(UPDATE, { id, input: { amount: -1 } }, token))).toBeDefined();
+    expect(errorCode(await gql(UPDATE, { id, input: { amount: 1 } }, other.token))).toBe(
+      'PAYMENT_NOT_FOUND'
+    );
+    expect(errorCode(await gql(DELETE, { ids: [id] }, other.token))).toBe('FORBIDDEN');
+    expect(errorCode(await gql(DELETE, { ids: [id] }))).toBe('UNAUTHENTICATED');
+    const account = await mongoose.model('Account').findOne({ budget: budgetId, paidInto: true });
+    expect(account.balance).toBe(457.5);
+  });
+
+  it('corrects it once each when two edits arrive together', async () => {
+    const { token, id, budgetId } = await logged();
+    await Promise.all([10, 30].map(amount => gql(UPDATE, { id, input: { amount } }, token)));
+    const { amount } = (await mongoose.model('OneOffPayment').findById(id))!;
+    const account = await mongoose.model('Account').findOne({ budget: budgetId, paidInto: true });
+    expect(account.balance).toBe(500 - amount);
+  });
+});
+
 describe('one-off reminders', () => {
   const TIMING = `mutation ($input: CreateOneOffPaymentInput!) {
     createOneOffPayment(input: $input) { oneOffPayment { id dueReminder { off days } } }
