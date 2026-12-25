@@ -388,7 +388,7 @@ describe('batchDeleteOneOffPayments', () => {
 describe('changing a one-off that has already been paid', () => {
   const REPLY = 'balanceChange budget { bankBalance accounts { name balance } }';
   const UPDATE = `mutation ($id: ID!, $input: UpdateOneOffPaymentInput!) {
-    updateOneOffPayment(id: $id, input: $input) { ${REPLY} oneOffPayment { amount balanceChange } }
+    updateOneOffPayment(id: $id, input: $input) { ${REPLY} oneOffPayment { amount balanceChange paidAccount } }
   }`;
   const DELETE = `mutation ($ids: [ID!]!) {
     batchDeleteOneOffPayments(ids: $ids) { ${REPLY} deletedCount }
@@ -535,6 +535,40 @@ describe('changing a one-off that has already been paid', () => {
     const reply = await update({ account: joint });
     expect(reply.balanceChange).toBe(-42.5);
     expect(balances(reply)).toEqual([500, 37.5]);
+  });
+
+  it('leaves the other balances alone once the account it was paid from is deleted', async () => {
+    const paidFromDeleted = async () => {
+      const view = await logged();
+      await view.update({ account: view.joint });
+      const gone = await gql(
+        'mutation ($id: ID!) { deleteAccount(id: $id) { budget { bankBalance } } }',
+        { id: view.joint },
+        view.token
+      );
+      expect(gone.data.deleteAccount.budget.bankBalance).toBe(500);
+      return view;
+    };
+
+    const edited = await (await paidFromDeleted()).update({ amount: 50 });
+    expect(edited).toMatchObject({ balanceChange: 0, budget: { bankBalance: 500 } });
+    const removed = await (await paidFromDeleted()).remove();
+    expect(removed).toMatchObject({ balanceChange: 0, budget: { bankBalance: 500 } });
+    const undone = await (await paidFromDeleted()).unpay();
+    expect(undone.budget.bankBalance).toBe(500);
+  });
+
+  it('corrects the account it came off after where pay lands moves', async () => {
+    const { token, main, joint, update, unpay } = await logged();
+    await gql(
+      'mutation ($id: ID!) { updateAccount(id: $id, input: { paidInto: true }) { success } }',
+      { id: joint },
+      token
+    );
+    const reply = await update({ amount: 50 });
+    expect(reply.oneOffPayment.paidAccount).toBe(main);
+    expect(balances(reply)).toEqual([450, 80]);
+    expect(balances(await unpay())).toEqual([500, 80]);
   });
 
   it('changes nothing for a bad amount, or for someone else', async () => {

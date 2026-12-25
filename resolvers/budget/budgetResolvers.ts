@@ -676,6 +676,7 @@ const markPaymentsUnpaid = async (
         writes.remove(record);
         payment.paidAt = null;
         payment.balanceChange = null;
+        payment.paidAccount = null;
         payment.increment();
         writes.save(payment);
         await moveOn(writes, { account: record.account, amount: -record.balanceChange });

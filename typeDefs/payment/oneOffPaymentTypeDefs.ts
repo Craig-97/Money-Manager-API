@@ -17,6 +17,11 @@ export const oneOffPaymentTypeDefs = `
     already allowed for it. Null while it's unpaid.
     """
     balanceChange: Float
+    """
+    The account balanceChange went on, which stays the same if where pay lands moves. Null while
+    it's unpaid, or when marking it paid changed no balance.
+    """
+    paidAccount: ID
     """When the reminder before it's due goes off"""
     dueReminder: ReminderTiming!
     """The account it goes out of, or comes into. Null: the one pay lands in."""

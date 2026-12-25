@@ -148,6 +148,7 @@ export const payOneOff = async (
   );
   payment.paidAt = new Date();
   payment.balanceChange = change;
+  payment.paidAccount = account ?? null;
   payment.increment();
   writes.save(payment);
   await writes.move(account, change);
@@ -194,6 +195,7 @@ export const correctPaidOneOff = async (
   record.balanceChange = balanceChange(payment);
   record.account = to;
   payment.balanceChange = record.balanceChange;
+  payment.paidAccount = to;
   if (from.equals(to)) {
     return writes.correct(record, {
       account: to,

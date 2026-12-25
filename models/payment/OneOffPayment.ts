@@ -22,6 +22,8 @@ export interface OneOffPayment {
   // What marking it paid did to its account: negative for money out, 0 when the balance already
   // allowed for it. None while it's unpaid.
   balanceChange?: number | null;
+  // The account balanceChange went on. None while it's unpaid, or when no balance changed.
+  paidAccount?: Types.ObjectId | null;
   // When the reminder before it's due goes off
   dueReminder: ReminderTiming;
   // The account it goes out of, or comes into. None means the one pay lands in.
@@ -61,6 +63,7 @@ const OneOffPaymentSchema = new Schema<OneOffPayment>({
     default: null
   },
   balanceChange: { type: Number, default: null, set: toPence },
+  paidAccount: { type: Schema.Types.ObjectId, ref: 'Account', default: null },
   dueReminder: {
     type: reminderTimingSchema,
     default: () => ({ ...USUAL_TIMING })

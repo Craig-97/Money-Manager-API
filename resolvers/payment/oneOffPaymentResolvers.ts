@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 import { checkAuth, checkBudgetAccess, holdBudget } from '../../middleware/isAuth';
-import { OneOffPayment } from '../../models/payment/OneOffPayment';
+import { OneOffPayment, type OneOffPaymentDocument } from '../../models/payment/OneOffPayment';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
 import type {
   CreateOneOffPaymentInput,
@@ -150,7 +150,11 @@ const batchDeleteOneOffPayments = async (_: unknown, args: { ids: string[] }, re
 };
 
 export const oneOffPaymentResolvers = {
-  OneOffPayment: accountFields,
+  OneOffPayment: {
+    ...accountFields,
+    paidAccount: (payment: OneOffPaymentDocument) =>
+      payment.paidAccount ? String(payment.paidAccount) : null
+  },
   Mutation: {
     createOneOffPayment,
     updateOneOffPayment,
