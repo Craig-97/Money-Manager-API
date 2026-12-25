@@ -84,14 +84,35 @@ export const oneOffPaymentTypeDefs = `
     success: Boolean!
   }
 
-  type OneOffPaymentResponse {
+  type UpdateOneOffPaymentResponse {
     oneOffPayment: OneOffPayment
+    """
+    How far this moved the budget's balances, negative for down: a paid one-off's account is
+    corrected when its amount, type or account changes. 0 when it left the balance alone in the
+    first place, or the balance has been typed in since it was paid.
+    """
+    balanceChange: Float!
+    """With the balances as they are now"""
+    budget: Budget!
     success: Boolean!
+  }
+
+  type DeleteOneOffPaymentsResponse {
+    success: Boolean!
+    deletedCount: Int!
+    ids: [ID!]!
+    """
+    How far this moved the budget's balances: what paying the deleted ones did is put back, unless
+    the balance has been typed in since
+    """
+    balanceChange: Float!
+    """With the balances as they are now"""
+    budget: Budget!
   }
 
   type Mutation {
     createOneOffPayment(input: CreateOneOffPaymentInput!): CreateOneOffPaymentResponse!
-    updateOneOffPayment(id: ID!, input: UpdateOneOffPaymentInput!): OneOffPaymentResponse!
-    batchDeleteOneOffPayments(ids: [ID!]!): DeleteResponse!
+    updateOneOffPayment(id: ID!, input: UpdateOneOffPaymentInput!): UpdateOneOffPaymentResponse!
+    batchDeleteOneOffPayments(ids: [ID!]!): DeleteOneOffPaymentsResponse!
   }
 `;

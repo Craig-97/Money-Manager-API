@@ -7,6 +7,7 @@ import type {
   UpdateOneOffPaymentInput
 } from '../../types/payment/oneOffPaymentTypes';
 import {
+  FORBIDDEN,
   PAYMENT_NOT_FOUND,
   PAYMENTS_NOT_FOUND,
   PAYMENT_DELETE_FAILED,
@@ -15,10 +16,11 @@ import {
   parseInput,
   batchIds,
   newOneOff,
-  oneOffInput
+  oneOffInput,
+  roundPence
 } from '../../utils';
 import { accountFields, accountsOf, checkPaymentAccounts } from '../account/accountResolvers';
-import { payOneOff, Writes } from './paymentWrites';
+import { correctPaidOneOff, openPaidRecords, payOneOff, Writes } from './paymentWrites';
 
 const createOneOffPayment = async (
   _: unknown,
@@ -79,13 +81,31 @@ const updateOneOffPayment = async (
       );
     }
 
+    const { amount, type, account } = currentPayment;
     Object.assign(currentPayment, changes).increment();
+    let balanceChange = 0;
+    if (currentPayment.paidAt) {
+      const writes = new Writes(session, budget);
+      await writes.load();
+      const before = { amount, type, account };
+      balanceChange = await correctPaidOneOff(currentPayment, { before, writes });
+      await writes.flush();
+    }
     await currentPayment.save({ session });
 
-    return { oneOffPayment: currentPayment, success: true };
+    return {
+      oneOffPayment: currentPayment,
+      balanceChange,
+      budget: await checkBudgetAccess(budget, req, session),
+      success: true
+    };
   });
 };
 
+/*
+ * Deletes one-offs. A paid one's record goes too, as if it had never been logged, so what paying it
+ * did to its account is put back.
+ */
 const batchDeleteOneOffPayments = async (_: unknown, args: { ids: string[] }, req: Request) => {
   checkAuth(req);
   const { ids } = parseInput(batchIds, args);
@@ -96,18 +116,36 @@ const batchDeleteOneOffPayments = async (_: unknown, args: { ids: string[] }, re
     if (payments.length !== ids.length) {
       throw PAYMENTS_NOT_FOUND(ids);
     }
-    for (const budget of new Set(payments.map(payment => String(payment.budget)))) {
-      await checkBudgetAccess(budget, req);
+    // A user has one budget, so these are all on it
+    const budget = await checkBudgetAccess(payments[0]?.budget ?? req.userBudgetId, req, session);
+    if (payments.some(payment => !payment.budget.equals(budget._id))) throw FORBIDDEN();
+
+    let balanceChange = 0;
+    if (payments.some(payment => payment.paidAt)) {
+      const writes = new Writes(session, budget._id);
+      await writes.load();
+      for (const record of await openPaidRecords(ids, session)) {
+        balanceChange += await writes.correct(record, {
+          account: record.account,
+          amount: -record.balanceChange
+        });
+      }
+      await writes.flush();
     }
 
     const result = await OneOffPayment.deleteMany({ _id: { $in: ids } }).session(session);
     if (result.deletedCount !== ids.length) {
       throw PAYMENT_DELETE_FAILED();
     }
-    // Deleting a one-off removes it completely, a paid one's record included
     await PaymentRecord.deleteMany({ oneOffPayment: { $in: ids } }).session(session);
 
-    return { success: true, deletedCount: result.deletedCount, ids };
+    return {
+      success: true,
+      deletedCount: result.deletedCount,
+      ids,
+      balanceChange: roundPence(balanceChange),
+      budget
+    };
   });
 };
 

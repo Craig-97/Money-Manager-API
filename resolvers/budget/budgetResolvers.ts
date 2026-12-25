@@ -80,7 +80,7 @@ import {
   nextOccurrence,
   ukDay
 } from '../../utils';
-import { balanceChange, payOneOff, Writes } from '../payment/paymentWrites';
+import { balanceChange, openPaidRecords, payOneOff, Writes } from '../payment/paymentWrites';
 import {
   accountsOf,
   checkPaymentAccounts,
@@ -668,11 +668,7 @@ const markPaymentsUnpaid = async (
       const ids = [...new Set(oneOffPaymentIds ?? [])];
       if (!ids.length) return [];
       const oneOff = await oneOffsInBudget(ids, { budgetId, writes });
-      const records = await PaymentRecord.find({
-        oneOffPayment: { $in: ids },
-        open: true,
-        kind: PaymentRecordKind.PAID
-      }).session(writes.session);
+      const records = await openPaidRecords(ids, writes.session);
       for (const id of ids) {
         const payment = oneOff(id);
         const record = records.find(found => String(found.oneOffPayment) === payment.id);

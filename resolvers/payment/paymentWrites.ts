@@ -92,6 +92,22 @@ export class Writes {
     this.save(found);
   };
 
+  /*
+   * Puts right what a payment recorded earlier did to a balance, and returns how far it moved. A
+   * balance typed in since then is what the bank says, so it's right already and left alone.
+   */
+  correct = async (
+    record: RecordDocument,
+    { account, amount }: { account: AccountId; amount: number }
+  ) => {
+    if (!amount) return 0;
+    const id = this.accountFor(account);
+    const typedIn = this.accounts.get(String(id))?.balanceUpdatedAt;
+    if (typedIn && typedIn > record.createdAt) return 0;
+    await this.move(id, amount);
+    return amount;
+  };
+
   async flush() {
     for (const [model, documents] of this.changed) {
       await model.bulkSave([...new Set(documents)] as never[], { session: this.session });
@@ -135,4 +151,57 @@ export const payOneOff = async (
   payment.increment();
   writes.save(payment);
   await writes.move(account, change);
+};
+
+/* The records of these one-offs being paid that can still change a balance: none once payday closes them */
+export const openPaidRecords = (
+  oneOffPayments: (Types.ObjectId | string)[],
+  session: ClientSession
+) =>
+  PaymentRecord.find({
+    oneOffPayment: { $in: oneOffPayments },
+    open: true,
+    kind: PaymentRecordKind.PAID
+  }).session(session);
+
+type OneOffMoney = Pick<OneOffPaymentDocument, 'amount' | 'type' | 'account'>;
+
+/*
+ * Brings a paid one-off's record in line with it after an edit, and corrects its account by the
+ * difference, or both accounts when it's moved to another. One that left the balance alone when it
+ * was paid still does. Returns how far the balances moved. The caller saves the payment.
+ */
+export const correctPaidOneOff = async (
+  payment: OneOffPaymentDocument,
+  { before, writes }: { before: OneOffMoney; writes: Writes }
+) => {
+  const [record] = await openPaidRecords([payment._id], writes.session);
+  if (!record) return 0;
+  record.payment = snapshotOf(payment);
+  // Payday goes by the record's date, so it has to follow the payment's
+  if (payment.dueDate) record.dates = [payment.dueDate];
+  writes.save(record);
+
+  const movedAccount = !writes
+    .accountFor(before.account)
+    .equals(writes.accountFor(payment.account));
+  const sameMoney = balanceChange(before) === balanceChange(payment) && !movedAccount;
+  if (!record.balanceChange || sameMoney) return 0;
+
+  const taken = record.balanceChange;
+  const from = writes.accountFor(record.account);
+  const to = movedAccount ? writes.accountFor(payment.account) : from;
+  record.balanceChange = balanceChange(payment);
+  record.account = to;
+  payment.balanceChange = record.balanceChange;
+  if (from.equals(to)) {
+    return writes.correct(record, {
+      account: to,
+      amount: roundPence(record.balanceChange - taken)
+    });
+  }
+  const back = await writes.correct(record, { account: from, amount: -taken });
+  return roundPence(
+    back + (await writes.correct(record, { account: to, amount: record.balanceChange }))
+  );
 };

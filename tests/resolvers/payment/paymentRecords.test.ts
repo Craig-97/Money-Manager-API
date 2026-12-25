@@ -413,7 +413,7 @@ describe('one-off payments', () => {
     expect(await records().countDocuments()).toBe(0);
   });
 
-  it('are removed completely when deleted, record and all, without touching the balance', async () => {
+  it('are removed completely when deleted, record and all, putting back what paying did', async () => {
     const { token, budgetId } = await createUserWithBudget();
     const gift = await oneOff(token, budgetId, 'Gift');
     await pay(token, budgetId, [], [gift]);
@@ -422,7 +422,7 @@ describe('one-off payments', () => {
 
     expect(await records().countDocuments()).toBe(0);
     expect(budgetIn(await gql(BUDGET_QUERY, {}, token))).toMatchObject({
-      bankBalance: 960,
+      bankBalance: 1000,
       oneOffPayments: []
     });
   });
