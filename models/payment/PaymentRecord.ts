@@ -44,6 +44,9 @@ export interface PaymentRecord {
   kind: PaymentRecordKind;
   // The due dates it covers; today for an overpayment or a balance change
   dates: Date[];
+  // How much was paid over those dates, in or out, even when the balance already allowed for it.
+  // None on skips and balance changes, and on some records from before this was kept.
+  amount?: number | null;
   // What it did to the bank balance: negative for money out, 0 when it left it alone
   balanceChange: number;
   // The account balanceChange went on, so undoing puts it back there even if the payment has moved
@@ -94,6 +97,7 @@ const paymentRecordSchema = new Schema<PaymentRecord>(
     payment: { type: snapshotSchema, required: true },
     kind: { type: String, enum: enumValues(PaymentRecordKind), required: true },
     dates: { type: [Date], required: true },
+    amount: { type: Number, default: null, set: toPence },
     balanceChange: { type: Number, required: true, set: toPence },
     account: { type: Schema.Types.ObjectId, ref: 'Account', default: null },
     debt: { type: recordDebtSchema, default: undefined },

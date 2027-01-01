@@ -142,6 +142,7 @@ export const payOneOff = async (
       payment: snapshotOf(payment),
       kind: PaymentRecordKind.PAID,
       dates: [payment.dueDate ?? ukDay()],
+      amount: payment.amount,
       balanceChange: change,
       account
     })
@@ -179,6 +180,7 @@ export const correctPaidOneOff = async (
   const [record] = await openPaidRecords([payment._id], writes.session);
   if (!record) return 0;
   record.payment = snapshotOf(payment);
+  record.amount = payment.amount;
   // Payday goes by the record's date, so it has to follow the payment's
   if (payment.dueDate) record.dates = [payment.dueDate];
   writes.save(record);

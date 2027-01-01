@@ -102,6 +102,7 @@ describe('money fields are saved as whole pence', () => {
         payment: { name: 'Card', amount: 10, category: 'FINANCES', type: 'EXPENSE' },
         kind: 'PAID',
         dates: [new Date()],
+        amount: UNROUNDED,
         balanceChange: -UNROUNDED,
         debt: {
           interest: UNROUNDED,
@@ -113,6 +114,7 @@ describe('money fields are saved as whole pence', () => {
       }
     ]);
     const raw = await stored(PaymentRecord, record._id);
+    expect(raw.amount).toBe(0.3);
     expect(raw.balanceChange).toBe(-0.3);
     expect(raw.debt).toMatchObject({
       interest: 0.3,

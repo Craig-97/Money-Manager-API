@@ -468,6 +468,7 @@ const handle = async (
   dates: Date[],
   writes: Writes,
   paid: {
+    amount?: number;
     balanceChange: number;
     // The account balanceChange went on
     account?: Types.ObjectId;
@@ -507,6 +508,7 @@ const recordAlreadyPaid = async (
   const { paid, ...debt } = payment.debt && dates.length ? payDebtOn(payment, dates) : {};
   const transfer = await payInto(payment, { times: dates.length, writes });
   return handle(payment, PaymentRecordKind.PAID, dates, writes, {
+    amount: paid ?? payment.amount * dates.length,
     balanceChange: 0,
     debt: paid === undefined ? undefined : (debt as RecordDebt),
     transfer,
@@ -593,6 +595,7 @@ const markPaymentsPaid = async (
       const account = writes.accountFor(payment.account);
       const transfer = await payInto(payment, { times: 1, writes });
       await handle(payment, PaymentRecordKind.PAID, [next], writes, {
+        amount: paid ?? payment.amount,
         balanceChange: change,
         account,
         debt: paid === undefined ? undefined : (debt as RecordDebt),
@@ -751,6 +754,7 @@ const logDebtOverpayment = async (
         payment: snapshotOf(payment),
         kind: PaymentRecordKind.OVERPAYMENT,
         dates: [ukDay()],
+        amount,
         balanceChange: -amount,
         account,
         debt: { interest: 0, reduction: amount, balanceAfter: payment.debt.balance }
