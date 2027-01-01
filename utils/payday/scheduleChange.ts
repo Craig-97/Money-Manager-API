@@ -2,10 +2,8 @@ import type { Budget } from '../../models/budget/Budget';
 import type { Payday, PaydayScheduleChange } from '../../models/payday/Payday';
 import { addDays, toIsoDay, ukDay } from '../dates';
 import { bankHolidaysFor } from './bankHolidays';
+import { LOOK_BACK_DAYS } from './cycleStarts';
 import { paydaysBetween } from './paydays';
-
-// Further back than the last payday can be when pay comes once a year
-const LOOK_BACK_DAYS = 400;
 
 /*
  * What to keep of the old schedule when it's replaced today: its latest payday, which the current

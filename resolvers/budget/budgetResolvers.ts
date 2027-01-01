@@ -34,12 +34,14 @@ import type {
   UndoDebtOverpaymentInput
 } from '../../types/budget/budgetTypes';
 import {
+  MAX_PAY_CYCLES,
   bankHolidaysFor,
   budgetMoves,
   datesOutBefore,
   goesOutOn,
   moveOf,
-  movesWith
+  movesWith,
+  payCycleStarts
 } from '../../utils/payday';
 import {
   USER_NOT_FOUND,
@@ -91,6 +93,7 @@ import {
   newAccountFields
 } from '../account/accountResolvers';
 import { openingRecord } from '../account/accountRecordResolvers';
+import { firstDayPaid } from './payCycleResolvers';
 import {
   balanceSetRecord,
   checkLatestDebtChange,
@@ -270,9 +273,8 @@ const startPaydayCycle = async (
   await checkBudgetAccess(budgetId, req);
 
   // Fetched before the transaction opens, so a slow gov.uk can't hold it open
-  const holidays = await bankHolidaysFor(
-    (await Payday.findOne({ budget: budgetId }))?.bankHolidayRegion
-  );
+  const schedule = await Payday.findOne({ budget: budgetId }).lean();
+  const holidays = await bankHolidaysFor(schedule?.bankHolidayRegion);
 
   return withTransaction(async session => {
     const budget = await budgetOrThrow(budgetId, session);
@@ -376,6 +378,17 @@ const startPaydayCycle = async (
     ];
     await setBalances(budgetId, { balances, session });
 
+    // Past cycles are kept as they started, with any payday missed since the last one. The first
+    // time, they go back to the first payment recorded.
+    const firstDay = budget.cycleStarts[0] ?? (await firstDayPaid(budget._id, session));
+    const before = payCycleStarts({
+      kept: budget.cycleStarts,
+      payday: schedule,
+      holidays,
+      from: firstDay ?? cycleStart,
+      to: addDays(cycleStart, -1)
+    });
+    budget.cycleStarts = [...before, cycleStart].slice(-MAX_PAY_CYCLES);
     budget.cycleStartedOn = cycleStart;
     budget.increment();
     await budget.save({ session });
@@ -510,6 +523,8 @@ const recordAlreadyPaid = async (
   return handle(payment, PaymentRecordKind.PAID, dates, writes, {
     amount: paid ?? payment.amount * dates.length,
     balanceChange: 0,
+    // Nothing came off it, but it says whether the payment counts as spent
+    account: writes.accountFor(payment.account),
     debt: paid === undefined ? undefined : (debt as RecordDebt),
     transfer,
     open

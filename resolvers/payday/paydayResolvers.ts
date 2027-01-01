@@ -36,7 +36,8 @@ const updatePayday = async (
 };
 
 // Moves one payday to another date, or back to the usual date when `date` is left out. An override
-// belongs to the date the rule gave, so it stops mattering once that date has passed.
+// belongs to the date the rule gave, so it stops mattering once that date has passed, unless the
+// current cycle started on it: without it, the payday would seem to come again on its usual date.
 const setPaydayOverride = async (
   _: unknown,
   { id, for: usual, date }: { id: string; for: string; date?: string | null },
@@ -49,7 +50,11 @@ const setPaydayOverride = async (
 
   // A day's grace so someone just behind UTC doesn't lose an override still in force for them
   const cutoff = toIsoDay(addDays(new Date(), -1));
-  const kept = payday.overrides.filter(item => item.for !== usual && item.for >= cutoff);
+  const budget = await Budget.findById(payday.budget).select({ cycleStartedOn: 1 });
+  const started = budget?.cycleStartedOn && toIsoDay(budget.cycleStartedOn);
+  const kept = payday.overrides.filter(
+    item => item.for !== usual && (item.for >= cutoff || item.date === started)
+  );
   const overrides = date && date !== usual ? [...kept, { for: usual, date }] : kept;
   overrides.sort((a, b) => a.for.localeCompare(b.for));
 

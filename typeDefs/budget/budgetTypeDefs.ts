@@ -27,6 +27,56 @@ export const budgetTypeDefs = `
     choice. Uses the bank holidays of the payday's region.
     """
     nonWorkingDay: NonWorkingDay!
+    """
+    The pay cycles there are payments for, newest first, starting with the current one. At most 36,
+    or fewer with a limit.
+    """
+    payCycles(limit: Int): [PayCycle!]!
+  }
+
+  """From one payday to the day before the next, and what was paid in between"""
+  type PayCycle {
+    """The payday it started on"""
+    start: Date!
+    """Its last day, before the next payday; null while it's the current cycle"""
+    end: Date
+    """
+    The first payment recorded, on the cycle the history starts in, which may only be part of one.
+    Null on the rest.
+    """
+    recordedFrom: Date
+    """What went out and came in, newest first"""
+    payments: [PaidPayment!]!
+  }
+
+  """
+  One date of a payment that was marked paid, or an overpayment. It keeps the name, category and
+  type the payment had then.
+  """
+  type PaidPayment {
+    id: ID!
+    """PAID or OVERPAYMENT"""
+    kind: PaymentRecordKind!
+    """Null for a one-off. The payment may have been deleted since."""
+    recurringPaymentId: ID
+    name: String!
+    category: PaymentCategory!
+    type: PaymentType!
+    """The day it went out: its date, or the day it was marked paid when that was earlier"""
+    date: Date!
+    """Null when it wasn't recorded, on some one-offs from before 2027"""
+    amount: Float
+    """The amount is the payment's amount today, as what was paid wasn't recorded"""
+    estimated: Boolean!
+    """How often the payment repeats now; null for a one-off"""
+    frequency: PaymentFrequency
+    iconUrl: String
+    """The account it went out of or came into. Null when that's not known: the one pay lands in."""
+    account: ID
+    """Whether that account was kept out of free to spend, when it's been deleted since"""
+    keptOut: Boolean!
+    """The account it moved money into, which may have been deleted since"""
+    paysInto: ID
   }
 
   """An account made with the budget. Payments set up alongside it name it by its key."""

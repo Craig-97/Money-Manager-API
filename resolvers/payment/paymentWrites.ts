@@ -134,7 +134,7 @@ export const payOneOff = async (
   { changeBalance, writes }: { changeBalance: boolean; writes: Writes }
 ) => {
   const change = changeBalance ? balanceChange(payment) : 0;
-  const account = changeBalance ? writes.accountFor(payment.account) : undefined;
+  const account = writes.accountFor(payment.account);
   writes.add(
     new PaymentRecord({
       budget: payment.budget,
@@ -149,7 +149,7 @@ export const payOneOff = async (
   );
   payment.paidAt = new Date();
   payment.balanceChange = change;
-  payment.paidAccount = account ?? null;
+  payment.paidAccount = changeBalance ? account : null;
   payment.increment();
   writes.save(payment);
   await writes.move(account, change);
@@ -189,7 +189,12 @@ export const correctPaidOneOff = async (
     .accountFor(before.account)
     .equals(writes.accountFor(payment.account));
   const sameMoney = balanceChange(before) === balanceChange(payment) && !movedAccount;
-  if (!record.balanceChange || sameMoney) return 0;
+  if (!record.balanceChange) {
+    // No money moved, but the record still says which account it's about
+    record.account = writes.accountFor(payment.account);
+    return 0;
+  }
+  if (sameMoney) return 0;
 
   const taken = record.balanceChange;
   const from = writes.accountFor(record.account);
