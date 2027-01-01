@@ -73,6 +73,8 @@ export const budgetTypeDefs = `
     iconUrl: String
     """The account it went out of or came into. Null when that's not known: the one pay lands in."""
     account: ID
+    """Whether that account was kept out of free to spend, when it's been deleted since"""
+    keptOut: Boolean!
     """The account it moved money into, which may have been deleted since"""
     paysInto: ID
   }

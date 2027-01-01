@@ -407,6 +407,12 @@ const deleteAccount = async (_: unknown, { id }: { id: string }, req: Request) =
     await AccountRecord.deleteMany({ account: account._id }).session(session);
     await moveOffAccount(account, { expenses: false, session });
     await forgetPaidOneOffs(account, session);
+    if (!account.counts) {
+      await PaymentRecord.updateMany(
+        { budget: account.budget, account: account._id },
+        { $set: { keptOut: true } }
+      ).session(session);
+    }
   });
   return withBudget(null, account.budget);
 };

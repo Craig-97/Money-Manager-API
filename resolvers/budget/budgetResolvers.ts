@@ -93,6 +93,7 @@ import {
   newAccountFields
 } from '../account/accountResolvers';
 import { openingRecord } from '../account/accountRecordResolvers';
+import { firstDayPaid } from './payCycleResolvers';
 import {
   balanceSetRecord,
   checkLatestDebtChange,
@@ -379,14 +380,12 @@ const startPaydayCycle = async (
 
     // Past cycles are kept as they started, with any payday missed since the last one. The first
     // time, they go back to the first payment recorded.
-    const firstRecord = budget.cycleStarts.length
-      ? null
-      : await PaymentRecord.findOne({ budget: budgetId }).sort({ dates: 1 }).session(session);
+    const firstDay = budget.cycleStarts[0] ?? (await firstDayPaid(budget._id, session));
     const before = payCycleStarts({
       kept: budget.cycleStarts,
       payday: schedule,
       holidays,
-      from: budget.cycleStarts[0] ?? firstRecord?.dates[0] ?? cycleStart,
+      from: firstDay ?? cycleStart,
       to: addDays(cycleStart, -1)
     });
     budget.cycleStarts = [...before, cycleStart].slice(-MAX_PAY_CYCLES);
@@ -524,6 +523,8 @@ const recordAlreadyPaid = async (
   return handle(payment, PaymentRecordKind.PAID, dates, writes, {
     amount: paid ?? payment.amount * dates.length,
     balanceChange: 0,
+    // Nothing came off it, but it says whether the payment counts as spent
+    account: writes.accountFor(payment.account),
     debt: paid === undefined ? undefined : (debt as RecordDebt),
     transfer,
     open

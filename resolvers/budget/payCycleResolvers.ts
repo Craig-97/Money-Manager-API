@@ -1,4 +1,4 @@
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { PaymentRecordKind } from '../../constants/payment/paymentRecordKind';
 import type { PaymentCategory } from '../../constants/payment/paymentCategory';
 import type { PaymentFrequency } from '../../constants/payment/paymentFrequency';
@@ -33,11 +33,30 @@ interface PaidPayment {
   frequency: PaymentFrequency | null;
   iconUrl: string | null;
   account: string | null;
+  keptOut: boolean;
   paysInto: string | null;
 }
 
 // What counts as paid; skips and balance changes move no money
 const PAID_KINDS = [PaymentRecordKind.PAID, PaymentRecordKind.OVERPAYMENT];
+
+/*
+ * The day of the first payment there's a record of: its date, or the day it was marked paid when
+ * that was earlier. A payment can be paid well ahead, so the two are looked for separately.
+ */
+export const firstDayPaid = async (budget: Types.ObjectId, session?: ClientSession) => {
+  const paid = { budget, kind: { $in: PAID_KINDS } };
+  const earliest = (by: 'dates' | 'createdAt') =>
+    PaymentRecord.findOne(paid)
+      .sort({ [by]: 1 })
+      .select({ dates: 1, createdAt: 1 })
+      .session(session ?? null)
+      .lean()
+      .exec();
+  const due = await earliest('dates');
+  const marked = await earliest('createdAt');
+  return due && marked ? new Date(Math.min(+due.dates[0], +ukDay(marked.createdAt))) : null;
+};
 
 const idOf = (id: Types.ObjectId | null | undefined) => (id ? String(id) : null);
 const keyed = <T extends { _id: Types.ObjectId }>(documents: T[]) =>
@@ -124,6 +143,7 @@ const readPayments = async (
           frequency: payment?.frequency ?? null,
           iconUrl: live?.iconUrl ?? null,
           account: idOf(record.account ?? live?.account),
+          keptOut: Boolean(record.keptOut),
           paysInto: idOf(record.transfer?.account)
         };
       });
@@ -140,15 +160,11 @@ const payCycles = async (budget: BudgetDocument, args: { limit?: number | null }
   const { limit } = parseInput(payCyclesArgs, args);
   const [payday, first] = await Promise.all([
     Payday.findOne({ budget: budget._id }).lean().exec(),
-    PaymentRecord.findOne({ budget: budget._id, kind: { $in: PAID_KINDS } })
-      .sort({ dates: 1 })
-      .select({ dates: 1, createdAt: 1 })
-      .lean()
-      .exec()
+    firstDayPaid(budget._id)
   ]);
   const holidays = await bankHolidaysFor(payday?.bankHolidayRegion);
   const today = ukDay();
-  const firstDay = first ? new Date(Math.min(+first.dates[0], +ukDay(first.createdAt))) : today;
+  const firstDay = first ?? today;
 
   const starts = payCycleStarts({
     kept: budget.cycleStarts,

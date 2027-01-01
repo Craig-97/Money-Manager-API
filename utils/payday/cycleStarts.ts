@@ -1,5 +1,6 @@
 import type { Payday } from '../../models/payday/Payday';
 import { addDays, daysBetween, fromIsoDay, toIsoDay } from '../dates';
+import { MAX_MOVE_DAYS } from './nonWorkingDays';
 import { DEFAULT_PAYDAY, paydaysBetween, type BankHolidays } from './paydays';
 
 // The most cycles that are kept and shown: three years of monthly pay
@@ -38,12 +39,31 @@ const startsBefore = (known: string | undefined, { payday, holidays, from, to }:
 };
 
 /*
+ * Paydays since the last one that's known. One worked out just after it is the same payday on the
+ * day it would have been, such as when it was moved for a bank holiday and the holidays can't be
+ * loaded now, so it's left out. After a change of schedule the next payday really can be that close.
+ */
+const startsAfter = (known: string, { payday, holidays, to }: CycleStarts) => {
+  const rule = payday ?? DEFAULT_PAYDAY;
+  const last = fromIsoDay(known);
+  const paydays = paydaysBetween(rule, holidays, { from: addDays(last, -LOOK_BACK_DAYS), to });
+  const since = paydays.filter(day => day > known);
+  const next = since[0];
+  const previous = paydays[paydays.indexOf(next) - 1];
+  if (!next || !previous || rule.scheduleChange?.lastPayday === known) return since;
+  const usual = daysBetween(fromIsoDay(previous), fromIsoDay(next));
+  const gap = daysBetween(last, fromIsoDay(next));
+  const same = gap <= MAX_MOVE_DAYS && gap * 2 < usual && previous < known;
+  return same ? since.slice(1) : since;
+};
+
+/*
  * The day each pay cycle started, oldest first, from the cycle `from` falls in to the one `to`
  * does. Paydays that were started are kept as they were; any since, and any before the first one
  * kept, come from the payday schedule.
  */
 export const payCycleStarts = (input: CycleStarts) => {
-  const { kept, payday, holidays, from, to } = input;
+  const { kept, payday, from, to } = input;
   const lastBeforeChange = payday?.scheduleChange?.lastPayday;
   const known = kept.length
     ? kept.map(toIsoDay).sort()
@@ -54,12 +74,7 @@ export const payCycleStarts = (input: CycleStarts) => {
   const starts = [
     ...startsBefore(known[0], input),
     ...known,
-    ...(last
-      ? paydaysBetween(payday ?? DEFAULT_PAYDAY, holidays, {
-          from: addDays(fromIsoDay(last), 1),
-          to
-        })
-      : [])
+    ...(last ? startsAfter(last, input) : [])
   ];
   const first = starts.findLastIndex(start => start <= toIsoDay(from));
   return starts.slice(Math.max(first, 0)).map(fromIsoDay);

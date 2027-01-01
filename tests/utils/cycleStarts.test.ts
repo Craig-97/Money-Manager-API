@@ -14,12 +14,16 @@ const payday = (fields: Partial<Payday> = {}) =>
 const starts = (
   from: string,
   to: string,
-  { kept = [], schedule = payday() }: { kept?: string[]; schedule?: Payday | null } = {}
+  {
+    kept = [],
+    schedule = payday(),
+    holidays = ['2026-12-25']
+  }: { kept?: string[]; schedule?: Payday | null; holidays?: string[] } = {}
 ) =>
   payCycleStarts({
     kept: kept.map(fromIsoDay),
     payday: schedule,
-    holidays: new Set(['2026-12-25']),
+    holidays: new Set(holidays),
     from: fromIsoDay(from),
     to: fromIsoDay(to)
   }).map(toIsoDay);
@@ -75,6 +79,36 @@ describe('payCycleStarts', () => {
       '2026-10-30',
       '2026-11-30',
       '2026-12-31'
+    ]);
+  });
+
+  it('doesn’t add a started payday again when the bank holidays can’t be loaded', () => {
+    // Monday 31 May 2027 is a bank holiday, so pay came on the Friday
+    const kept = ['2027-04-30', '2027-05-28'];
+    expect(starts('2027-05-01', '2027-07-01', { kept, holidays: [] })).toEqual([
+      '2027-04-30',
+      '2027-05-28',
+      '2027-06-30'
+    ]);
+    const weekly = payday({
+      frequency: PayFrequency.WEEKLY,
+      type: PaydayType.SET_DAY,
+      firstPayDate: '2026-12-04'
+    });
+    expect(
+      starts('2026-12-20', '2027-01-02', { kept: ['2026-12-24'], schedule: weekly, holidays: [] })
+    ).toEqual(['2026-12-18', '2026-12-24', '2027-01-01']);
+  });
+
+  it('adds a payday that comes soon after the last one on a new schedule', () => {
+    const schedule = payday({
+      type: PaydayType.SET_DAY,
+      dayOfMonth: 2,
+      scheduleChange: { on: '2026-12-01', lastPayday: '2026-11-30' }
+    });
+    expect(starts('2026-12-01', '2026-12-20', { kept: ['2026-11-30'], schedule })).toEqual([
+      '2026-11-30',
+      '2026-12-02'
     ]);
   });
 
