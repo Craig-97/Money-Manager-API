@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { OneOffPayment } from '../models/payment/OneOffPayment';
+import { PaymentRecord } from '../models/payment/PaymentRecord';
 import { logger } from '../utils/logger';
 import { connectionString } from './connectionString';
 
@@ -23,6 +24,26 @@ export const dropOneOffNameIndex = async () => {
   }
 };
 
+/*
+ * Records keep how much was paid now, but one-offs paid since the last payday were recorded without
+ * it, and payday deletes the only other copy. Can go once it has run on live.
+ */
+export const keepOneOffAmounts = async () => {
+  try {
+    const paid = await OneOffPayment.find({ paidAt: { $ne: null } }).select({ amount: 1 });
+    if (!paid.length) return;
+    const { modifiedCount } = await PaymentRecord.bulkWrite(
+      paid.map(({ _id, amount }) => ({
+        updateMany: { filter: { oneOffPayment: _id, amount: null }, update: { $set: { amount } } }
+      }))
+    );
+    if (modifiedCount) logger.info({ modifiedCount }, "Added paid one-offs' amounts to records");
+  } catch (err) {
+    // The app still works without this, short of a few amounts in the history
+    logger.error({ err }, "Couldn't add paid one-offs' amounts to their records");
+  }
+};
+
 // Rejects when the database can't be reached, so the caller decides what a failure means
 export const connectToDatabase = () =>
   Promise.resolve()
@@ -30,6 +51,7 @@ export const connectToDatabase = () =>
     .then(() => mongoose.connect(connectionString().uri))
     .then(() => logger.info({ database: mongoose.connection.name }, 'MongoDB has been connected'))
     .then(dropOneOffNameIndex)
+    .then(keepOneOffAmounts)
     .catch(err => {
       logger.error({ err }, 'MongoDB connection failed');
       throw err;

@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { keepOneOffAmounts } from '../../../db/mongodb';
+import { PaymentRecord } from '../../../models/payment/PaymentRecord';
 import {
   owedOn,
   setupTestApp,
@@ -382,6 +384,139 @@ describe('payday', () => {
     ).toEqual([unpaid, later].sort());
     // The cleared one-off's record stays as history
     expect(await records().countDocuments({ 'payment.name': 'Gift', open: false })).toBe(1);
+  });
+});
+
+describe('how much was paid', () => {
+  const amounts = async () =>
+    Object.fromEntries(
+      (await PaymentRecord.find()).map(({ payment, amount }) => [payment.name, amount])
+    );
+  // A one-off logged as paid, due before the payday these tests start
+  const logPaid = async (token: string, budgetId: string, name: string, extra: Variables = {}) =>
+    (
+      await gql(
+        ONE_OFF,
+        {
+          input: {
+            budgetId,
+            name,
+            amount: 42.5,
+            dueDate: '2030-01-10',
+            type: 'EXPENSE',
+            category: 'GENERAL',
+            paid: true,
+            ...extra
+          }
+        },
+        token
+      )
+    ).data.createOneOffPayment.oneOffPayment.id as string;
+
+  it('is kept after payday clears a one-off away, even one that left the balance alone', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await logPaid(token, budgetId, 'Tesco');
+    await logPaid(token, budgetId, 'Gift', { changeBalance: false });
+    await logPaid(token, budgetId, 'Refund', { type: 'INCOME', amount: 5, changeBalance: false });
+
+    await startCycle(token, budgetId, '2030-02-01');
+
+    expect(await mongoose.model('OneOffPayment').countDocuments()).toBe(0);
+    expect(await amounts()).toEqual({ Tesco: 42.5, Gift: 42.5, Refund: 5 });
+  });
+
+  it('follows a paid one-off when it is edited', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const ids = [
+      await logPaid(token, budgetId, 'Tesco'),
+      await logPaid(token, budgetId, 'Gift', { changeBalance: false })
+    ];
+    for (const id of ids) {
+      await gql(
+        `mutation ($id: ID!, $input: UpdateOneOffPaymentInput!) {
+          updateOneOffPayment(id: $id, input: $input) { success }
+        }`,
+        { id, input: { amount: 60 } },
+        token
+      );
+    }
+    expect(await amounts()).toEqual({ Tesco: 60, Gift: 60 });
+  });
+
+  it('is what went out for a recurring payment and a debt, with none for a skip', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const gym = await recurring(token, budgetId, { name: 'Gym', amount: 20 });
+    const phone = await recurring(token, budgetId, { name: 'Phone' });
+    // Its £100 payment takes only the £30 left
+    const loan = await recurring(token, budgetId, {
+      name: 'Loan',
+      debt: { balance: 30, apr: 0 }
+    });
+    const debt = await recurring(token, budgetId, { name: 'Card', debt: card });
+    await records().deleteMany({});
+
+    await pay(token, budgetId, [gym.id, loan.id]);
+    await gql(
+      SKIP,
+      { input: { budgetId, recurringPayments: await skippingNext([phone.id]) } },
+      token
+    );
+    await gql(
+      OVERPAY,
+      { input: { budgetId, recurringPaymentId: debt.id, amount: 15, balance: 1200 } },
+      token
+    );
+
+    expect(await amounts()).toEqual({ Gym: 20, Phone: null, Loan: 30, Card: 15 });
+  });
+
+  it('covers every date of a left-over payment the confirmed balance allows for', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    const cleaner = await recurring(token, budgetId, {
+      name: 'Cleaner',
+      amount: 25,
+      frequency: 'WEEKLY',
+      firstPaymentDate: '2030-01-14'
+    });
+    const loan = await recurring(token, budgetId, { name: 'Loan', debt: { balance: 30, apr: 0 } });
+    await records().deleteMany({});
+
+    await gql(
+      START,
+      {
+        input: {
+          budgetId,
+          payday: '2030-02-01',
+          paidIntoBalance: 1000,
+          leftOver: [cleaner.id, loan.id].map(recurringPaymentId => ({
+            recurringPaymentId,
+            outcome: 'PAID'
+          }))
+        }
+      },
+      token
+    );
+
+    // 14, 21 and 28 January
+    expect(await amounts()).toEqual({ Cleaner: 75, Loan: 30 });
+  });
+
+  it('is added when the server connects to one-offs recorded without it', async () => {
+    const { token, budgetId } = await createUserWithBudget();
+    await logPaid(token, budgetId, 'Gift', { changeBalance: false });
+    await records().updateMany({}, { $unset: { amount: '' } });
+    await logPaid(token, budgetId, 'Tesco', { amount: 10 });
+    await oneOff(token, budgetId, 'Repair');
+
+    await keepOneOffAmounts();
+    expect(await amounts()).toEqual({ Gift: 42.5, Tesco: 10 });
+
+    // Later starts change nothing, and neither does a new database
+    await records().updateOne({ 'payment.name': 'Gift' }, { amount: 1 });
+    await keepOneOffAmounts();
+    expect(await amounts()).toEqual({ Gift: 1, Tesco: 10 });
+    await clearDatabase();
+    await expect(keepOneOffAmounts()).resolves.toBeUndefined();
   });
 });
 
