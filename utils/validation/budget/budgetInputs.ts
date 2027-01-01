@@ -55,6 +55,17 @@ export const skipRecurring = z.looseObject({
     .nullish()
 });
 
+// A PaidPayment's id is its record's and which of the record's dates it is, as payCycles gives it
+const paidPaymentId = z
+  .string()
+  .regex(/^[0-9a-f]{24}:\d+$/i, 'That is not a valid id')
+  .transform(id => id.split(':')[0].toLowerCase());
+
+// Gives back the ids of the records, each once
+export const paidCategoryArgs = z.looseObject({
+  ids: boundedList(paidPaymentId).transform(ids => [...new Set(ids)])
+});
+
 // How many pay cycles to read back
 export const payCyclesArgs = z.looseObject({
   limit: z

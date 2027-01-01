@@ -25,7 +25,7 @@ const PAY_CYCLES = `query ($limit: Int) {
     payCycles(limit: $limit) {
       start end recordedFrom
       payments {
-        kind recurringPaymentId name category type date amount estimated frequency account paysInto
+        id kind recurringPaymentId name category type date amount estimated frequency account paysInto
       }
     }
   }
@@ -37,6 +37,20 @@ const ONE_OFF = `mutation ($input: CreateOneOffPaymentInput!) {
 }`;
 const EDIT_ONE_OFF = `mutation ($id: ID!, $input: UpdateOneOffPaymentInput!) {
   updateOneOffPayment(id: $id, input: $input) { success }
+}`;
+const CHANGE_CATEGORY = `mutation ($ids: [ID!]!, $category: PaymentCategory!) {
+  updatePaidCategory(ids: $ids, category: $category) {
+    success
+    budget { bankBalance }
+    changedOneOffPayments { name category }
+    changedRecurringPayments { name category }
+  }
+}`;
+const EDIT_RECURRING = `mutation ($id: ID!, $input: UpdateRecurringPaymentInput!) {
+  updateRecurringPayment(id: $id, input: $input) { success }
+}`;
+const DELETE_RECURRING = `mutation ($ids: [ID!]!) {
+  batchDeleteRecurringPayments(ids: $ids) { success }
 }`;
 const PAYDAY = { frequency: 'MONTHLY', type: 'LAST_DAY' };
 
@@ -322,6 +336,142 @@ describe('the payments in a pay cycle', () => {
       paysInto: idOf('ISA'),
       amount: 100
     });
+  });
+});
+
+describe('changing the category of what was paid', () => {
+  const oneOff = (budgetId: string, name: string, extra: Variables = {}) => ({
+    budgetId,
+    name,
+    amount: 2.5,
+    dueDate: '2026-01-10',
+    type: 'EXPENSE',
+    category: 'GENERAL',
+    paid: true,
+    ...extra
+  });
+  const change = (ids: string[], category: string, token?: string) =>
+    gql(CHANGE_CATEGORY, { ids, category }, token);
+  const paidOn = async (day: string, token: string) =>
+    (await cyclesOn(day, token)).flatMap(cycle => cycle.payments);
+  const idsOf = (payments: Variables[], name: string) =>
+    payments.filter(payment => payment.name === name).map(payment => payment.id as string);
+  const categories = (payments: Variables[]) =>
+    payments.map(({ name, category }) => [name, category]).sort();
+
+  it('changes one-offs from an earlier cycle and this one, and nothing else about them', async () => {
+    const { token, budgetId } = await userOn('2026-01-05');
+    for (const name of ['Parking', 'Chinese']) {
+      await onDay('2026-01-10', () => gql(ONE_OFF, { input: oneOff(budgetId, name) }, token));
+    }
+    await startPayday(token, budgetId, '2026-01-30');
+    const input = oneOff(budgetId, 'Parking', { dueDate: '2026-02-02' });
+    await onDay('2026-02-02', () => gql(ONE_OFF, { input }, token));
+    const before = await paidOn('2026-02-03', token);
+
+    const body = await change(idsOf(before, 'Parking'), 'TRANSPORT', token);
+
+    // The one payday hasn't cleared away follows, and no money moves: £1,000 less the £2.50 paid
+    expect(body.data.updatePaidCategory).toEqual({
+      success: true,
+      budget: { bankBalance: 997.5 },
+      changedOneOffPayments: [{ name: 'Parking', category: 'TRANSPORT' }],
+      changedRecurringPayments: []
+    });
+    expect(await paidOn('2026-02-03', token)).toEqual(
+      before.map(payment =>
+        payment.name === 'Parking' ? { ...payment, category: 'TRANSPORT' } : payment
+      )
+    );
+  });
+
+  it('changes everything a recurring payment has paid, even once it’s deleted', async () => {
+    const { token, budgetId } = await userOn('2026-01-05', {
+      recurringPayments: [monthly('Gym', '2026-01-08'), monthly('Rent', '2026-01-09')]
+    });
+    const [gym, rent] = (await recurringOf(token)).recurringPayments;
+    await onDay('2026-01-10', () => pay(token, budgetId, [gym.id, rent.id]));
+    await onDay('2026-02-10', () => pay(token, budgetId, [gym.id]));
+    const [latest] = idsOf(await paidOn('2026-02-10', token), 'Gym');
+
+    const body = await change([latest], 'PERSONAL_CARE', token);
+
+    expect(body.data.updatePaidCategory.changedRecurringPayments).toEqual([
+      { name: 'Gym', category: 'PERSONAL_CARE' }
+    ]);
+    expect(categories(await paidOn('2026-02-10', token))).toEqual([
+      ['Gym', 'PERSONAL_CARE'],
+      ['Gym', 'PERSONAL_CARE'],
+      ['Rent', 'BILLS']
+    ]);
+
+    await gql(DELETE_RECURRING, { ids: [gym.id] }, token);
+    expect((await change([latest], 'ENTERTAINMENT', token)).errors).toBeUndefined();
+    expect(categories(await paidOn('2026-02-10', token))).toEqual([
+      ['Gym', 'ENTERTAINMENT'],
+      ['Gym', 'ENTERTAINMENT'],
+      ['Rent', 'BILLS']
+    ]);
+  });
+
+  it('follows the category set on the payment itself, unless its type changed', async () => {
+    const { token, budgetId } = await userOn('2026-01-05', {
+      recurringPayments: [monthly('Gym', '2026-01-08')]
+    });
+    const [gym] = (await recurringOf(token)).recurringPayments;
+    await onDay('2026-01-10', () => pay(token, budgetId, [gym.id]));
+    const edit = (input: Variables) => gql(EDIT_RECURRING, { id: gym.id, input }, token);
+
+    await edit({ category: 'PERSONAL_CARE' });
+    const [paid] = await paidOn('2026-01-12', token);
+    expect(paid.category).toBe('PERSONAL_CARE');
+
+    // Income now: what was paid is still an expense, so it goes back to the category it had, and
+    // changing that leaves the payment's own alone
+    await edit({ type: 'INCOME', category: 'INCOME' });
+    expect((await paidOn('2026-01-12', token))[0].category).toBe('BILLS');
+    const body = await change([paid.id as string], 'FAMILY', token);
+    expect(body.data.updatePaidCategory.changedRecurringPayments).toEqual([]);
+    const own = await mongoose.model('RecurringPayment').findById(gym.id).lean();
+    expect(own).toMatchObject({ category: 'INCOME' });
+    expect((await paidOn('2026-01-12', token))[0].category).toBe('FAMILY');
+  });
+
+  it('takes both dates of one record, and the same one twice', async () => {
+    const { token, budgetId } = await userOn('2026-01-05');
+    await record(budgetId, { dates: ['2026-01-06', '2026-01-07'], amount: 10 });
+    const ids = idsOf(await paidOn('2026-01-08', token), 'Tesco');
+    expect(ids).toHaveLength(2);
+
+    await change([...ids, ids[0].toUpperCase()], 'SHOPPING', token);
+
+    expect(categories(await paidOn('2026-01-08', token))).toEqual([
+      ['Tesco', 'SHOPPING'],
+      ['Tesco', 'SHOPPING']
+    ]);
+  });
+
+  it('refuses anything it can’t change, and then changes none of them', async () => {
+    const { token, budgetId } = await userOn('2026-01-05');
+    const other = await userOn('2026-01-05');
+    await record(budgetId, { dates: ['2026-01-06'], amount: 10 });
+    await record(budgetId, { kind: 'SKIPPED', dates: ['2026-01-06'] });
+    const skipped = await PaymentRecord.findOne({ kind: 'SKIPPED' });
+    const [mine] = idsOf(await paidOn('2026-01-08', token), 'Tesco');
+
+    expect(errorCode(await change([mine], 'SHOPPING'))).toBe('UNAUTHENTICATED');
+    expect(errorCode(await change([mine], 'SHOPPING', other.token))).toBe(
+      'PAYMENT_RECORD_NOT_FOUND'
+    );
+    for (const id of [`${new Types.ObjectId()}:0`, `${skipped!.id}:0`]) {
+      expect(errorCode(await change([mine, id], 'SHOPPING', token))).toBe(
+        'PAYMENT_RECORD_NOT_FOUND'
+      );
+    }
+    expect(errorCode(await change([mine, 'nonsense'], 'SHOPPING', token))).toBe('BAD_USER_INPUT');
+    expect((await change([mine], 'SNACKS', token)).errors).toBeDefined();
+
+    expect(categories(await paidOn('2026-01-08', token))).toEqual([['Tesco', 'GROCERIES']]);
   });
 });
 

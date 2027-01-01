@@ -50,8 +50,8 @@ export const budgetTypeDefs = `
   }
 
   """
-  One date of a payment that was marked paid, or an overpayment. It keeps the name, category and
-  type the payment had then.
+  One date of a payment that was marked paid, or an overpayment. It keeps the name and type the
+  payment had then.
   """
   type PaidPayment {
     id: ID!
@@ -60,6 +60,10 @@ export const budgetTypeDefs = `
     """Null for a one-off. The payment may have been deleted since."""
     recurringPaymentId: ID
     name: String!
+    """
+    The payment's category now, so changing that changes its past ones too. What it was then, once
+    the payment is gone or has changed between income and expense.
+    """
     category: PaymentCategory!
     type: PaymentType!
     """The day it went out: its date, or the day it was marked paid when that was earlier"""
@@ -274,5 +278,11 @@ export const budgetTypeDefs = `
     Takes back an overpayment from this cycle, putting it back on the debt and the bank balance
     """
     undoDebtOverpayment(input: UndoDebtOverpaymentInput!): BudgetResponse!
+    """
+    Changes the category of payments already paid, by PaidPayment id, from any pay cycle. A
+    recurring payment has one category, so this changes it on the payment and all it's paid. So
+    does a one-off that payday hasn't cleared away yet.
+    """
+    updatePaidCategory(ids: [ID!]!, category: PaymentCategory!): BudgetResponse!
   }
 `;
