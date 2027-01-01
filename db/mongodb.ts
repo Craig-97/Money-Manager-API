@@ -7,20 +7,23 @@ import { connectionString } from './connectionString';
 const NAMESPACE_NOT_FOUND = 26;
 
 /*
- * One-offs can share a name now, but a database from before still has the unique index that stopped
- * them, as Mongoose only adds indexes. Can go once it has run on live.
+ * One-offs can share a name now, but a database from before still has the unique indexes that
+ * stopped them, as Mongoose only adds indexes. Earlier versions made them under different names, so
+ * they're found by what they do. Can go once it has run on live.
  */
-export const dropOneOffNameIndex = async () => {
+export const dropOneOffNameIndexes = async () => {
   try {
     const indexes = await OneOffPayment.collection.indexes();
-    if (!indexes.some(index => index.name === 'budget_name_unique')) return;
-    await OneOffPayment.collection.dropIndex('budget_name_unique');
-    logger.info("Dropped the one-off payments' unique name index");
+    for (const { name, key, unique } of indexes) {
+      if (!unique || !name || !('name' in key)) continue;
+      await OneOffPayment.collection.dropIndex(name);
+      logger.info({ index: name }, "Dropped a unique index on the one-off payments' names");
+    }
   } catch (err) {
     // A new database has no payments yet, so no index either
     if (err instanceof mongoose.mongo.MongoServerError && err.code === NAMESPACE_NOT_FOUND) return;
     // The app still works without this, short of repeating a one-off's name
-    logger.error({ err }, "Couldn't drop the one-off payments' unique name index");
+    logger.error({ err }, "Couldn't drop the unique indexes on the one-off payments' names");
   }
 };
 
@@ -50,7 +53,7 @@ export const connectToDatabase = () =>
     // A missing connection string is thrown here and logged by the catch below
     .then(() => mongoose.connect(connectionString().uri))
     .then(() => logger.info({ database: mongoose.connection.name }, 'MongoDB has been connected'))
-    .then(dropOneOffNameIndex)
+    .then(dropOneOffNameIndexes)
     .then(keepOneOffAmounts)
     .catch(err => {
       logger.error({ err }, 'MongoDB connection failed');
