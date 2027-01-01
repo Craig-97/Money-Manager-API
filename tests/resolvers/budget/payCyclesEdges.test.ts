@@ -14,6 +14,7 @@ import {
 import { Budget } from '../../../models/budget/Budget';
 import { PaymentRecord } from '../../../models/payment/PaymentRecord';
 import { toIsoDay } from '../../../utils/dates';
+import { resetBankHolidays } from '../../../utils/payday/bankHolidays';
 import { onDay } from '../../helpers/today';
 
 jest.mock('../../../utils/dates/recurrence', () => require('../../helpers/today').withToday());
@@ -179,6 +180,49 @@ describe('where pay cycles start and end', () => {
       '2026-01-30',
       '2025-12-31'
     ]);
+  });
+});
+
+describe('bank holidays', () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+    process.env.BANK_HOLIDAYS_URL = '';
+    resetBankHolidays();
+  });
+
+  it('move paydays and payments, and losing the list keeps the paydays started', async () => {
+    process.env.BANK_HOLIDAYS_URL = 'https://holidays.test/bank-holidays.json';
+    global.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ 'england-and-wales': { events: [{ date: '2026-08-31' }] } })
+    })) as unknown as typeof fetch;
+    resetBankHolidays();
+    // Mon 31 Aug is a bank holiday: pay comes on Fri 28 Aug, and a bill goes out on Tue 1 Sep
+    const { token, budgetId } = await userOn('2026-08-03', {
+      payday: { ...PAYDAY, bankHolidayRegion: 'ENGLAND_AND_WALES' },
+      recurringPayments: [monthly('Rent', '2026-08-31', { nonWorkingDay: 'NEXT' })]
+    });
+    const [rent] = (await ids(token)).recurringPayments;
+    await record(budgetId, { dates: ['2026-08-27'], amount: 20 });
+    await record(budgetId, {
+      recurringPayment: new Types.ObjectId(rent.id),
+      oneOffPayment: null,
+      dates: ['2026-08-31'],
+      amount: 100,
+      paidOn: '2026-09-04'
+    });
+    await startPayday(token, budgetId, '2026-08-28');
+    const starts = ['2026-08-28', '2026-07-31'];
+
+    const cycles = await cyclesOn('2026-09-05', token);
+    expect(cycles.map(cycle => cycle.start)).toEqual(starts);
+    expect(cycles[0].payments).toMatchObject([{ date: '2026-09-01', amount: 100 }]);
+
+    process.env.BANK_HOLIDAYS_URL = '';
+    resetBankHolidays();
+    expect((await cyclesOn('2026-09-05', token)).map(cycle => cycle.start)).toEqual(starts);
   });
 });
 
