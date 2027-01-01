@@ -1,8 +1,10 @@
+import type { Request } from 'express';
 import type { ClientSession, Types } from 'mongoose';
 import { PaymentRecordKind } from '../../constants/payment/paymentRecordKind';
 import type { PaymentCategory } from '../../constants/payment/paymentCategory';
 import type { PaymentFrequency } from '../../constants/payment/paymentFrequency';
-import type { PaymentType } from '../../constants/payment/paymentType';
+import { PaymentType } from '../../constants/payment/paymentType';
+import { checkAuth, checkBudgetAccess } from '../../middleware/isAuth';
 import type { BudgetDocument } from '../../models/budget/Budget';
 import { OneOffPayment } from '../../models/payment/OneOffPayment';
 import { PaymentRecord } from '../../models/payment/PaymentRecord';
@@ -17,7 +19,16 @@ import {
   movesWith,
   payCycleStarts
 } from '../../utils/payday';
-import { addDays, parseInput, payCyclesArgs, roundPence, ukDay } from '../../utils';
+import {
+  PAYMENT_RECORD_NOT_FOUND,
+  addDays,
+  paidCategoryArgs,
+  parseInput,
+  payCyclesArgs,
+  roundPence,
+  ukDay,
+  withTransaction
+} from '../../utils';
 
 // A payment as it was paid on one day
 interface PaidPayment {
@@ -108,12 +119,20 @@ const readPayments = async (
   // Archived payments too: what they paid stays. One-offs are only there until payday.
   const [recurring, oneOffs] = await Promise.all([
     RecurringPayment.find({ _id: { $in: ids('recurringPayment') }, budget: budget._id })
-      .select({ amount: 1, frequency: 1, iconUrl: 1, account: 1, nonWorkingDay: 1 })
+      .select({
+        amount: 1,
+        frequency: 1,
+        iconUrl: 1,
+        account: 1,
+        nonWorkingDay: 1,
+        category: 1,
+        type: 1
+      })
       .lean()
       .exec()
       .then(keyed),
     OneOffPayment.find({ _id: { $in: ids('oneOffPayment') }, budget: budget._id })
-      .select({ iconUrl: 1, account: 1 })
+      .select({ iconUrl: 1, account: 1, category: 1, type: 1 })
       .lean()
       .exec()
       .then(keyed)
@@ -135,7 +154,9 @@ const readPayments = async (
           kind: record.kind,
           recurringPaymentId: idOf(record.recurringPayment),
           name: record.payment.name,
-          category: record.payment.category as PaymentCategory,
+          category: (live?.type === record.payment.type
+            ? live.category
+            : record.payment.category) as PaymentCategory,
           type: record.payment.type,
           date: goesOut < markedPaid ? goesOut : markedPaid,
           amount: amounts?.[index] ?? payment?.amount ?? null,
@@ -202,6 +223,59 @@ const payCycles = async (budget: BudgetDocument, args: { limit?: number | null }
     .reverse();
 };
 
+/*
+ * Changes the category of what was paid, in any cycle: on the records, and on the payments they're
+ * for, where payCycles reads it from while they're there. A payment that has changed between income
+ * and expense since keeps its own category.
+ */
+const updatePaidCategory = async (
+  _: unknown,
+  args: { ids: string[]; category: PaymentCategory },
+  req: Request
+) => {
+  checkAuth(req);
+  const { ids, category } = parseInput(paidCategoryArgs, args);
+
+  return withTransaction(async session => {
+    const budget = await checkBudgetAccess(req.userBudgetId, req, session);
+    const records = await PaymentRecord.find({
+      _id: { $in: ids },
+      budget: budget._id,
+      kind: { $in: PAID_KINDS }
+    }).session(session);
+    if (records.length !== ids.length) {
+      const found = new Set(records.map(record => record.id));
+      throw PAYMENT_RECORD_NOT_FOUND(ids.find(id => !found.has(id)));
+    }
+
+    await PaymentRecord.updateMany(
+      { _id: { $in: ids } },
+      { $set: { 'payment.category': category } }
+    ).session(session);
+    const ofType = (type: PaymentType) => records.filter(({ payment }) => payment.type === type);
+    const named = (field: 'recurringPayment' | 'oneOffPayment') => ({
+      budget: budget._id,
+      $or: Object.values(PaymentType).map(type => ({
+        type,
+        _id: { $in: ofType(type).flatMap(record => record[field] ?? []) }
+      }))
+    });
+    const change = { $set: { category } };
+    const recurring = named('recurringPayment');
+    const oneOff = named('oneOffPayment');
+    await RecurringPayment.updateMany(recurring, change).session(session);
+    await OneOffPayment.updateMany(oneOff, change).session(session);
+
+    return {
+      budget,
+      success: true,
+      changedRecurringPayments: await RecurringPayment.find(recurring).session(session),
+      changedOneOffPayments: await OneOffPayment.find(oneOff).session(session)
+    };
+  });
+};
+
 export const payCycleResolvers = {
-  Budget: { payCycles }
+  Budget: { payCycles },
+  Mutation: { updatePaidCategory }
 };
