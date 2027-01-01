@@ -9,6 +9,9 @@ export interface Budget {
   user?: Types.ObjectId;
   // The payday the current cycle was started on, so the payday prompt only shows once per payday
   cycleStartedOn?: Date;
+  // Every payday started, oldest first, so past cycles keep their dates when the schedule changes.
+  // Empty until the first one started since these were kept.
+  cycleStarts: Date[];
   // When reminders go off, unless a payment has its own timing
   reminderSettings: ReminderSettings;
   // The calendar feed: a private address a calendar app checks, with the dates it carries
@@ -66,6 +69,7 @@ const BudgetSchema = new Schema<Budget>({
   monthlyIncome: { type: Number, set: toPence },
   user: { type: Schema.Types.ObjectId, ref: 'User' },
   cycleStartedOn: Date,
+  cycleStarts: { type: [Date], default: [] },
   reminderSettings: { type: reminderSettingsSchema, default: () => ({}) },
   calendarFeed: { type: calendarFeedSchema, default: () => ({}) },
   nonWorkingDay: { type: String, enum: enumValues(NonWorkingDay), default: NonWorkingDay.NEXT }

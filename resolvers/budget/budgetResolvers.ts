@@ -34,12 +34,14 @@ import type {
   UndoDebtOverpaymentInput
 } from '../../types/budget/budgetTypes';
 import {
+  MAX_PAY_CYCLES,
   bankHolidaysFor,
   budgetMoves,
   datesOutBefore,
   goesOutOn,
   moveOf,
-  movesWith
+  movesWith,
+  payCycleStarts
 } from '../../utils/payday';
 import {
   USER_NOT_FOUND,
@@ -270,9 +272,8 @@ const startPaydayCycle = async (
   await checkBudgetAccess(budgetId, req);
 
   // Fetched before the transaction opens, so a slow gov.uk can't hold it open
-  const holidays = await bankHolidaysFor(
-    (await Payday.findOne({ budget: budgetId }))?.bankHolidayRegion
-  );
+  const schedule = await Payday.findOne({ budget: budgetId }).lean();
+  const holidays = await bankHolidaysFor(schedule?.bankHolidayRegion);
 
   return withTransaction(async session => {
     const budget = await budgetOrThrow(budgetId, session);
@@ -376,6 +377,19 @@ const startPaydayCycle = async (
     ];
     await setBalances(budgetId, { balances, session });
 
+    // Past cycles are kept as they started, with any payday missed since the last one. The first
+    // time, they go back to the first payment recorded.
+    const firstRecord = budget.cycleStarts.length
+      ? null
+      : await PaymentRecord.findOne({ budget: budgetId }).sort({ dates: 1 }).session(session);
+    const before = payCycleStarts({
+      kept: budget.cycleStarts,
+      payday: schedule,
+      holidays,
+      from: budget.cycleStarts[0] ?? firstRecord?.dates[0] ?? cycleStart,
+      to: addDays(cycleStart, -1)
+    });
+    budget.cycleStarts = [...before, cycleStart].slice(-MAX_PAY_CYCLES);
     budget.cycleStartedOn = cycleStart;
     budget.increment();
     await budget.save({ session });

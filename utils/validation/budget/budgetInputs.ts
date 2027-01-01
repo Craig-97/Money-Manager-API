@@ -3,6 +3,7 @@ import { addDays, fromIsoDay, ukDay } from '../../dates/recurrence';
 import { LeftOverOutcome } from '../../../constants/payday/leftOverOutcome';
 import { NonWorkingDay } from '../../../constants/payment/nonWorkingDay';
 import { accountName, newAccount } from '../account';
+import { MAX_PAY_CYCLES } from '../../payday/cycleStarts';
 import { boundedList, isoDay, money, objectId, paymentIds } from '../common';
 import { newOneOff, newRecurring } from '../payment';
 import { paydayInput } from '../payday';
@@ -51,6 +52,15 @@ export const skipRecurring = z.looseObject({
       until => fromIsoDay(until) <= addDays(ukDay(), SKIP_UNTIL_MAX_DAYS),
       'Payments can only be skipped up to two years ahead'
     )
+    .nullish()
+});
+
+// How many pay cycles to read back
+export const payCyclesArgs = z.looseObject({
+  limit: z
+    .int()
+    .min(1, 'Ask for at least one pay cycle')
+    .max(MAX_PAY_CYCLES, `Ask for no more than ${MAX_PAY_CYCLES} pay cycles`)
     .nullish()
 });
 

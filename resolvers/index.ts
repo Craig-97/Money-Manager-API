@@ -1,6 +1,6 @@
 import { dateResolvers } from './common';
 import { userResolvers } from './user';
-import { budgetResolvers } from './budget';
+import { budgetResolvers, payCycleResolvers } from './budget';
 import { accountRecordResolvers, accountResolvers } from './account';
 import {
   oneOffPaymentResolvers,
@@ -16,6 +16,7 @@ export const resolvers = [
   dateResolvers,
   userResolvers,
   budgetResolvers,
+  payCycleResolvers,
   accountResolvers,
   accountRecordResolvers,
   oneOffPaymentResolvers,

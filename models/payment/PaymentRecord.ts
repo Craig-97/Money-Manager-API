@@ -50,7 +50,8 @@ export interface PaymentRecord {
   // What it did to the bank balance: negative for money out, 0 when it left it alone
   balanceChange: number;
   // The account balanceChange went on, so undoing puts it back there even if the payment has moved
-  // accounts since. None on records from before accounts: those went on the one pay lands in.
+  // accounts since. None on records from before accounts: those went on the one pay lands in. A
+  // one-off that left the balance alone still says which account it's about.
   account?: Types.ObjectId | null;
   debt?: RecordDebt | null;
   // What it added to the account the payment pays into, so undoing takes exactly that back off
@@ -107,6 +108,8 @@ const paymentRecordSchema = new Schema<PaymentRecord>(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
+// What was paid in each pay cycle, and where a budget's history starts
+paymentRecordSchema.index({ budget: 1, dates: 1 });
 // A cycle's records, for the dashboard and payday
 paymentRecordSchema.index({ budget: 1, open: 1 });
 // A payment's history and its latest record, newest first

@@ -19,7 +19,7 @@ interface DateMove {
 }
 
 // Further than any date moves: Christmas, Boxing Day and a weekend, with room to spare
-const MAX_MOVE_DAYS = 7;
+export const MAX_MOVE_DAYS = 7;
 
 /* The day a date goes out on: itself on a working day, otherwise as the rule says */
 export const goesOutOn = (date: Date, { rule, holidays }: DateMove) => {
