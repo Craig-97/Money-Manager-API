@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { dropOneOffNameIndex } from '../../../db/mongodb';
+import { dropOneOffNameIndexes } from '../../../db/mongodb';
 import { logger } from '../../../utils/logger';
 import {
   setupTestApp,
@@ -259,23 +259,29 @@ describe('adding a one-off that has already been paid', () => {
   });
 });
 
-describe('the old unique name index', () => {
-  it('is dropped when the server connects, and leaves the rest', async () => {
+describe('the old unique name indexes', () => {
+  it('are dropped when the server connects, so a name can repeat, and the rest are left', async () => {
+    const { token, budgetId } = await createUserWithBudget();
     const { collection } = mongoose.model('OneOffPayment');
+    await collection.createIndex({ name: 1, budget: 1 }, { unique: true });
     await collection.createIndex(
       { budget: 1, name: 1 },
       { unique: true, name: 'budget_name_unique' }
     );
     const names = async () => (await collection.indexes()).map(index => index.name);
-    expect(await names()).toContain('budget_name_unique');
+    expect(await names()).toEqual(
+      expect.arrayContaining(['name_1_budget_1', 'budget_name_unique'])
+    );
 
-    await dropOneOffNameIndex();
+    await dropOneOffNameIndexes();
     expect(await names()).toEqual(['_id_', 'budget_1']);
+    await makePayment(token, budgetId, 'McDonalds');
+    expect((await makePayment(token, budgetId, 'McDonalds')).errors).toBeUndefined();
     // Nothing to drop the next time, or in a new database
-    await expect(dropOneOffNameIndex()).resolves.toBeUndefined();
+    await expect(dropOneOffNameIndexes()).resolves.toBeUndefined();
     const error = jest.spyOn(logger, 'error');
     await collection.drop();
-    await dropOneOffNameIndex();
+    await dropOneOffNameIndexes();
     expect(error).not.toHaveBeenCalled();
     error.mockRestore();
   });
